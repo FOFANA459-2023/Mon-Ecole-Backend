@@ -39,6 +39,10 @@ def received_by(message_id):
     return set(MessageRecipient.objects.filter(message=message_id).values_list("user", flat=True))
 
 
+def act(api, action, *ids):
+    return api.post(f"{URL}actions/", {"ids": list(ids), "action": action}, format="json")
+
+
 def inbox(api):
     return api.get(URL).data["results"]
 
@@ -115,6 +119,8 @@ class TestMailbox:
         assert inbox(awa)[0]["read"] is False
         assert inbox(awa)[0]["recipients_count"] is None  # the sender's business
         awa.get(f"{URL}{pk}/")
+        assert awa.get(f"{URL}unread-count/").data == {"unread": 1}  # looking is not marking
+        act(awa, "read", pk)
         assert awa.get(f"{URL}unread-count/").data == {"unread": 0}
         assert teacher.get(URL, {"box": "sent"}).data["results"][0]["read_count"] == 1
 

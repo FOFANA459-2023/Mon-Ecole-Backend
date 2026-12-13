@@ -5089,15 +5089,13 @@ paths:
         schema:
           type: string
           enum:
+          - all
+          - archive
+          - deleted
+          - flagged
           - inbox
           - sent
           default: inbox
-      - name: ordering
-        required: false
-        in: query
-        description: Quel champ utiliser pour classer les résultats.
-        schema:
-          type: string
       - name: page
         required: false
         in: query
@@ -5110,12 +5108,18 @@ paths:
         description: Nombre de résultats à retourner par page.
         schema:
           type: integer
-      - name: search
-        required: false
-        in: query
-        description: Un terme de recherche.
+      - in: query
+        name: search
         schema:
           type: string
+      - in: query
+        name: show
+        schema:
+          type: string
+          enum:
+          - files
+          - flagged
+          - unread
       tags:
       - messages
       security:
@@ -5154,8 +5158,8 @@ paths:
   /api/v1/messages/{id}/:
     get:
       operationId: messages_retrieve
-      description: The conversation this message belongs to. Opening it marks it as
-        read.
+      description: 'The message and its conversation. Reading it here does not mark
+        it as read: `actions/` does.'
       parameters:
       - in: path
         name: id
@@ -5176,7 +5180,8 @@ paths:
           description: ''
     delete:
       operationId: messages_destroy
-      description: Remove it from one's own mailbox. The other side keeps its copy.
+      description: Move it to one's own "Deleted" folder. The other side keeps its
+        copy.
       parameters:
       - in: path
         name: id
@@ -5215,6 +5220,52 @@ paths:
                 type: string
                 format: binary
           description: ''
+  /api/v1/messages/{id}/reply-all/:
+    get:
+      operationId: messages_reply_all_retrieve
+      description: Who "Reply all" would go to.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un(une) valeur entière unique identifiant ce(cette) message.
+        required: true
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplyAll'
+          description: ''
+  /api/v1/messages/actions/:
+    post:
+      operationId: messages_actions_create
+      description: 'Sort messages of one''s own mailbox: ids that are not in it are
+        left alone.'
+      tags:
+      - messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MailActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MailActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MailActionRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/messages/audiences/:
     get:
       operationId: messages_audiences_list
@@ -5231,6 +5282,137 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/AudienceOption'
+          description: ''
+  /api/v1/messages/drafts/:
+    get:
+      operationId: messages_drafts_list
+      description: Messages being written. Only their author ever sees them.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDraftList'
+          description: ''
+    post:
+      operationId: messages_drafts_create
+      description: Messages being written. Only their author ever sees them.
+      tags:
+      - messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+          description: ''
+  /api/v1/messages/drafts/{id}/:
+    patch:
+      operationId: messages_drafts_partial_update
+      description: Messages being written. Only their author ever sees them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un(une) valeur entière unique identifiant ce(cette) message draft.
+        required: true
+      tags:
+      - messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDraftRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDraftRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDraftRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+          description: ''
+    delete:
+      operationId: messages_drafts_destroy
+      description: Messages being written. Only their author ever sees them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un(une) valeur entière unique identifiant ce(cette) message draft.
+        required: true
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/messages/empty-deleted/:
+    post:
+      operationId: messages_empty_deleted_create
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/messages/folders/:
+    get:
+      operationId: messages_folders_retrieve
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderCounts'
           description: ''
   /api/v1/messages/people/:
     get:
@@ -8817,16 +8999,6 @@ components:
         * `active` - active
         * `pending` - pending
         * `expired` - expired
-    ActionEnum:
-      enum:
-      - suspend
-      - restore
-      - remove
-      type: string
-      description: |-
-        * `suspend` - suspend
-        * `restore` - restore
-        * `remove` - remove
     AgendaItem:
       type: object
       properties:
@@ -10024,7 +10196,18 @@ components:
           items:
             $ref: '#/components/schemas/AudienceRequest'
           maxItems: 150
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudienceRequest'
+          maxItems: 150
         reply_to:
+          type: integer
+          nullable: true
+        forward_of:
+          type: integer
+          nullable: true
+        draft:
           type: integer
           nullable: true
         subject:
@@ -10438,6 +10621,16 @@ components:
       - id
       - is_active
       - phone
+    DirectorActionActionEnum:
+      enum:
+      - suspend
+      - restore
+      - remove
+      type: string
+      description: |-
+        * `suspend` - suspend
+        * `restore` - restore
+        * `remove` - remove
     DirectorActionRequest:
       type: object
       properties:
@@ -10445,7 +10638,7 @@ components:
           type: integer
           description: The Director's id, as listed in `directors`.
         action:
-          $ref: '#/components/schemas/ActionEnum'
+          $ref: '#/components/schemas/DirectorActionActionEnum'
       required:
       - action
       - user_id
@@ -10571,6 +10764,92 @@ components:
       - file
       - owner_id
       - owner_type
+    Draft:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        mode:
+          $ref: '#/components/schemas/ModeEnum'
+        origin:
+          type: integer
+          nullable: true
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudience'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudience'
+        subject:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 10000
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - updated_at
+    DraftAudience:
+      type: object
+      description: 'As the author picked it. Sending checks it again: a draft gives
+        no right to write to anyone.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/AudienceKindEnum'
+        id:
+          type: integer
+          nullable: true
+        label:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - kind
+    DraftAudienceRequest:
+      type: object
+      description: 'As the author picked it. Sending checks it again: a draft gives
+        no right to write to anyone.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/AudienceKindEnum'
+        id:
+          type: integer
+          nullable: true
+        label:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - kind
+    DraftRequest:
+      type: object
+      properties:
+        mode:
+          $ref: '#/components/schemas/ModeEnum'
+        origin:
+          type: integer
+          nullable: true
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        subject:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 10000
     EnrollExistingRequest:
       type: object
       properties:
@@ -11004,6 +11283,28 @@ components:
           maxLength: 2000
       required:
       - feedback
+    FolderCounts:
+      type: object
+      properties:
+        unread:
+          type: integer
+        drafts:
+          type: integer
+      required:
+      - drafts
+      - unread
+    FolderEnum:
+      enum:
+      - inbox
+      - sent
+      - archive
+      - deleted
+      type: string
+      description: |-
+        * `inbox` - inbox
+        * `sent` - sent
+        * `archive` - archive
+        * `deleted` - deleted
     FollowUpRequest:
       type: object
       properties:
@@ -12353,6 +12654,42 @@ components:
       required:
       - login
       - password
+    MailActionActionEnum:
+      enum:
+      - read
+      - unread
+      - flag
+      - unflag
+      - archive
+      - inbox
+      - delete
+      - restore
+      - purge
+      type: string
+      description: |-
+        * `read` - read
+        * `unread` - unread
+        * `flag` - flag
+        * `unflag` - unflag
+        * `archive` - archive
+        * `inbox` - inbox
+        * `delete` - delete
+        * `restore` - restore
+        * `purge` - purge
+    MailActionRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+          maxItems: 200
+          minItems: 1
+        action:
+          $ref: '#/components/schemas/MailActionActionEnum'
+      required:
+      - action
+      - ids
     ManualInvoiceLineRequest:
       type: object
       properties:
@@ -12564,10 +12901,22 @@ components:
           items:
             $ref: '#/components/schemas/Audience'
           readOnly: true
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+          readOnly: true
         is_mine:
           type: boolean
           readOnly: true
+        folder:
+          allOf:
+          - $ref: '#/components/schemas/FolderEnum'
+          readOnly: true
         read:
+          type: boolean
+          readOnly: true
+        flagged:
           type: boolean
           readOnly: true
         recipients_count:
@@ -12587,8 +12936,11 @@ components:
           readOnly: true
       required:
       - audiences
+      - cc
       - created_at
       - excerpt
+      - flagged
+      - folder
       - id
       - is_mine
       - read
@@ -12598,7 +12950,7 @@ components:
       - subject
     MessageDetail:
       type: object
-      description: The whole conversation, oldest first.
+      description: The message, and the conversation it belongs to, oldest first.
       properties:
         id:
           type: integer
@@ -12620,6 +12972,16 @@ components:
       description: |-
         * `exclude` - Leave missing marks out of the average
         * `zero` - Count missing marks as zero
+    ModeEnum:
+      enum:
+      - new
+      - reply
+      - forward
+      type: string
+      description: |-
+        * `new` - New
+        * `reply` - Reply
+        * `forward` - Forward
     MonthStudent:
       type: object
       properties:
@@ -13126,6 +13488,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ClassGroup'
+    PaginatedDraftList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Draft'
     PaginatedEnrollmentList:
       type: object
       required:
@@ -13759,6 +14144,28 @@ components:
         head:
           type: integer
           nullable: true
+    PatchedDraftRequest:
+      type: object
+      properties:
+        mode:
+          $ref: '#/components/schemas/ModeEnum'
+        origin:
+          type: integer
+          nullable: true
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        subject:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 10000
     PatchedEnrollmentRequest:
       type: object
       properties:
@@ -15133,6 +15540,20 @@ components:
       - created_at
       - id
       - is_answer
+    ReplyAll:
+      type: object
+      properties:
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+      required:
+      - cc
+      - to
     ReplyInputRequest:
       type: object
       properties:
@@ -16791,10 +17212,22 @@ components:
           items:
             $ref: '#/components/schemas/Audience'
           readOnly: true
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+          readOnly: true
         is_mine:
           type: boolean
           readOnly: true
+        folder:
+          allOf:
+          - $ref: '#/components/schemas/FolderEnum'
+          readOnly: true
         read:
+          type: boolean
+          readOnly: true
+        flagged:
           type: boolean
           readOnly: true
         recipients_count:
@@ -16818,8 +17251,11 @@ components:
       required:
       - audiences
       - body
+      - cc
       - created_at
       - excerpt
+      - flagged
+      - folder
       - id
       - is_mine
       - read

@@ -8,7 +8,7 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 
 NAVY = HexColor("#01245A")
-TEAL = HexColor("#0B6B3A")
+GREEN = HexColor("#07893F")
 LIGHT = HexColor("#EEF3F8")
 MUTED = HexColor("#5A6675")
 

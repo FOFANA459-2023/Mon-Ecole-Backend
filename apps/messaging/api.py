@@ -1,11 +1,10 @@
 import json
 
 from django.db.models import Count, Exists, OuterRef, Q
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
-from rest_framework import serializers, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
@@ -18,10 +17,11 @@ from apps.learning.serializers import PersonSerializer, check_coursework_file
 from apps.people.directory import describe, person
 
 from . import services
-from .models import Message, MessageRecipient
+from .models import Message, MessageDraft
 
 PEOPLE_LIMIT = 20
 EXCERPT = 160
+MAX_DRAFTS = 100
 
 
 class AudienceSerializer(serializers.Serializer):
@@ -54,7 +54,11 @@ class AudienceListField(serializers.ListField):
 
 class ComposeSerializer(serializers.Serializer):
     to = AudienceListField(required=False, default=list, max_length=150)
+    cc = AudienceListField(required=False, default=list, max_length=150)
     reply_to = serializers.IntegerField(required=False, allow_null=True, default=None)
+    # Sends that message's file along, unless another file is joined.
+    forward_of = serializers.IntegerField(required=False, allow_null=True, default=None)
+    draft = serializers.IntegerField(required=False, allow_null=True, default=None)
     subject = serializers.CharField(max_length=150)
     body = serializers.CharField(max_length=10000)
     file = serializers.FileField(required=False, allow_null=True, default=None)
@@ -68,9 +72,15 @@ class ComposeSerializer(serializers.Serializer):
         return attrs
 
 
+FOLDERS = [services.INBOX, services.SENT, services.ARCHIVE, services.DELETED]
+
+
 class MessageSerializer(serializers.ModelSerializer):
     sender = serializers.SerializerMethodField()
     audiences = AudienceSerializer(many=True, read_only=True)
+    cc = AudienceSerializer(many=True, read_only=True)
+    flagged = serializers.SerializerMethodField()
+    folder = serializers.SerializerMethodField()
     excerpt = serializers.SerializerMethodField()
     is_mine = serializers.SerializerMethodField()
     read = serializers.SerializerMethodField()
@@ -85,8 +95,11 @@ class MessageSerializer(serializers.ModelSerializer):
             "excerpt",
             "sender",
             "audiences",
+            "cc",
             "is_mine",
+            "folder",
             "read",
+            "flagged",
             "recipients_count",
             "read_count",
             "attachment_name",
@@ -110,6 +123,17 @@ class MessageSerializer(serializers.ModelSerializer):
     def get_read(self, obj) -> bool:
         return self._mine(obj) or not getattr(obj, "unread", False)
 
+    def get_flagged(self, obj) -> bool:
+        return getattr(obj, "is_flagged", False)
+
+    @extend_schema_field(serializers.ChoiceField(choices=FOLDERS))
+    def get_folder(self, obj) -> str:
+        if self._mine(obj):
+            return services.DELETED if obj.sender_deleted_at else services.SENT
+        if getattr(obj, "is_deleted", False):
+            return services.DELETED
+        return services.ARCHIVE if getattr(obj, "is_archived", False) else services.INBOX
+
     # How many received and opened it: the sender's business only.
     @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_recipients_count(self, obj) -> int | None:
@@ -126,7 +150,7 @@ class ThreadMessageSerializer(MessageSerializer):
 
 
 class MessageDetailSerializer(serializers.Serializer):
-    """The whole conversation, oldest first."""
+    """The message, and the conversation it belongs to, oldest first."""
 
     id = serializers.IntegerField()
     subject = serializers.CharField()
@@ -135,6 +159,55 @@ class MessageDetailSerializer(serializers.Serializer):
 
 class UnreadMessagesSerializer(serializers.Serializer):
     unread = serializers.IntegerField()
+
+
+class FolderCountsSerializer(UnreadMessagesSerializer):
+    drafts = serializers.IntegerField()
+
+
+class MailActionSerializer(serializers.Serializer):
+    ids = serializers.ListField(child=serializers.IntegerField(), min_length=1, max_length=200)
+    action = serializers.ChoiceField(choices=services.ACTIONS)
+
+
+class ReplyAllSerializer(serializers.Serializer):
+    to = AudienceSerializer(many=True)
+    cc = AudienceSerializer(many=True)
+
+
+class DraftAudienceSerializer(AudienceSerializer):
+    """As the author picked it. Sending checks it again: a draft gives no right to write to anyone."""
+
+    label = serializers.CharField(allow_blank=True, max_length=200, default="")
+
+
+class DraftSerializer(serializers.ModelSerializer):
+    to = DraftAudienceSerializer(many=True, required=False)
+    cc = DraftAudienceSerializer(many=True, required=False)
+    origin = serializers.PrimaryKeyRelatedField(
+        queryset=Message.objects.none(), allow_null=True, required=False
+    )
+
+    class Meta:
+        model = MessageDraft
+        fields = ["id", "mode", "origin", "to", "cc", "subject", "body", "updated_at"]
+        read_only_fields = ["id", "updated_at"]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+        if request is not None and getattr(request, "school", None) is not None:
+            fields["origin"].queryset = services.visible_messages(request)
+        return fields
+
+    def create(self, validated_data):
+        return MessageDraft.objects.create(**validated_data)
+
+    def update(self, instance, validated_data):
+        for name, value in validated_data.items():
+            setattr(instance, name, value)
+        instance.save()
+        return instance
 
 
 class MessageViewSet(viewsets.GenericViewSet):
@@ -147,7 +220,7 @@ class MessageViewSet(viewsets.GenericViewSet):
     required_permissions = {"*": ["messages.send"]}
     student_access = frozenset({"*"})
     throttle_scope = "posting"
-    search_fields = ["subject", "body", "sender__first_name", "sender__last_name"]
+    filter_backends: list = []
 
     def get_throttles(self):
         return [ScopedRateThrottle()] if self.action == "create" else []
@@ -155,12 +228,12 @@ class MessageViewSet(viewsets.GenericViewSet):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Message.objects.none()
-        mine = MessageRecipient.objects.filter(
-            message=OuterRef("pk"), user=self.request.user, deleted_at__isnull=True
-        )
+        mine = services.received(self.request).filter(message=OuterRef("pk"))
         return services.visible_messages(self.request).annotate(
-            in_inbox=Exists(mine),
             unread=Exists(mine.filter(read_at__isnull=True)),
+            is_flagged=Exists(mine.filter(flagged=True)),
+            is_archived=Exists(mine.filter(archived_at__isnull=False)),
+            is_deleted=Exists(mine.filter(deleted_at__isnull=False)),
             received=Count("recipients", distinct=True),
             opened=Count("recipients", filter=Q(recipients__read_at__isnull=False), distinct=True),
         )
@@ -170,17 +243,24 @@ class MessageViewSet(viewsets.GenericViewSet):
         return {**self.get_serializer_context(), "people": people}
 
     @extend_schema(
-        parameters=[OpenApiParameter("box", OpenApiTypes.STR, enum=["inbox", "sent"], default="inbox")],
+        parameters=[
+            OpenApiParameter("box", OpenApiTypes.STR, enum=services.BOXES, default=services.INBOX),
+            OpenApiParameter("show", OpenApiTypes.STR, enum=["unread", "flagged", "files"]),
+            OpenApiParameter("search", OpenApiTypes.STR),
+        ],
         responses=MessageSerializer(many=True),
     )
     def list(self, request):
-        queryset = self.filter_queryset(self.get_queryset()).order_by("-created_at", "-id")
-        if request.query_params.get("box") == "sent":
-            queryset = queryset.filter(sender=request.user)
-        else:
-            queryset = queryset.filter(in_inbox=True)
-            if request.query_params.get("unread") in ("1", "true"):
+        params = request.query_params
+        queryset = services.in_box(request, self.get_queryset(), params.get("box", services.INBOX))
+        queryset = services.search(request, queryset, params.get("search", "")).order_by("-created_at", "-id")
+        match params.get("show"):
+            case "unread":
                 queryset = queryset.filter(unread=True)
+            case "flagged":
+                queryset = queryset.filter(is_flagged=True)
+            case "files":
+                queryset = queryset.exclude(attachment="")
         page = self.paginate_queryset(queryset)
         return self.get_paginated_response(
             MessageSerializer(page, many=True, context=self._context(page)).data
@@ -188,9 +268,12 @@ class MessageViewSet(viewsets.GenericViewSet):
 
     def _conversation(self, message, status_code=status.HTTP_200_OK):
         root = message.thread_id or message.pk
-        messages = list(
-            self.get_queryset().filter(Q(pk=root) | Q(thread=root)).order_by("created_at", "id")[:200]
+        thread = services.in_box(self.request, self.get_queryset(), services.ALL).filter(
+            Q(pk=root) | Q(thread=root)
         )
+        # The message itself even when it is in "Deleted", the rest of the conversation only when it is not.
+        pks = {message.pk, *thread.order_by("-created_at").values_list("pk", flat=True)[:200]}
+        messages = list(self.get_queryset().filter(pk__in=pks).order_by("created_at", "id"))
         data = {"id": message.pk, "subject": message.subject, "messages": messages}
         return Response(
             MessageDetailSerializer(data, context=self._context(messages)).data, status=status_code
@@ -198,14 +281,8 @@ class MessageViewSet(viewsets.GenericViewSet):
 
     @extend_schema(responses=MessageDetailSerializer)
     def retrieve(self, request, pk=None):
-        """The conversation this message belongs to. Opening it marks it as read."""
-        message = self.get_object()
-        response = self._conversation(message)
-        root = message.thread_id or message.pk
-        MessageRecipient.objects.filter(
-            Q(message=root) | Q(message__thread=root), user=request.user, read_at__isnull=True
-        ).update(read_at=timezone.now())
-        return response
+        """The message and its conversation. Reading it here does not mark it as read: `actions/` does."""
+        return self._conversation(self.get_object())
 
     @extend_schema(
         request={"application/json": ComposeSerializer, "multipart/form-data": ComposeSerializer},
@@ -215,29 +292,57 @@ class MessageViewSet(viewsets.GenericViewSet):
         serializer = ComposeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        reply_to = None
-        if data["reply_to"] is not None:
-            reply_to = services.visible_messages(request).filter(pk=data["reply_to"]).first()
-            if reply_to is None:
-                raise serializers.ValidationError({"reply_to": [_("This message no longer exists.")]})
+        origins: dict[str, Message | None] = {"reply_to": None, "forward_of": None}
+        for field in origins:
+            if data[field] is not None:
+                origins[field] = services.visible_messages(request).filter(pk=data[field]).first()
+                if origins[field] is None:
+                    raise serializers.ValidationError({field: [_("This message no longer exists.")]})
         message = services.send(
             request,
             subject=data["subject"],
             body=data["body"],
             audiences=data["to"],
-            reply_to=reply_to,
+            cc=data["cc"],
+            reply_to=origins["reply_to"],
+            forward_of=origins["forward_of"],
             file=data["file"],
+            draft=data["draft"],
         )
         return self._conversation(message, status.HTTP_201_CREATED)
 
     @extend_schema(responses={204: None})
     def destroy(self, request, pk=None):
-        """Remove it from one's own mailbox. The other side keeps its copy."""
-        message, now = self.get_object(), timezone.now()
-        if message.sender_id == request.user.pk:
-            Message.objects.filter(pk=message.pk).update(sender_deleted_at=now)
-        MessageRecipient.objects.filter(message=message, user=request.user).update(deleted_at=now)
+        """Move it to one's own "Deleted" folder. The other side keeps its copy."""
+        services.act(request, [self.get_object().pk], "delete")
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(request=MailActionSerializer, responses={204: None})
+    @action(detail=False, methods=["post"])
+    def actions(self, request):
+        """Sort messages of one's own mailbox: ids that are not in it are left alone."""
+        serializer = MailActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.act(request, serializer.validated_data["ids"], serializer.validated_data["action"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(request=None, responses={204: None})
+    @action(detail=False, methods=["post"], url_path="empty-deleted")
+    def empty_deleted(self, request):
+        services.empty_deleted(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(responses=FolderCountsSerializer)
+    @action(detail=False, methods=["get"])
+    def folders(self, request):
+        counts = {"unread": services.unread_in_inbox(request), "drafts": services.drafts(request).count()}
+        return Response(counts)
+
+    @extend_schema(responses=ReplyAllSerializer)
+    @action(detail=True, methods=["get"], url_path="reply-all")
+    def reply_all(self, request, pk=None):
+        """Who "Reply all" would go to."""
+        return Response(ReplyAllSerializer(services.reply_all(request, self.get_object())).data)
 
     @extend_schema(responses={(200, "application/octet-stream"): bytes})
     @action(detail=True, methods=["get"])
@@ -247,10 +352,7 @@ class MessageViewSet(viewsets.GenericViewSet):
     @extend_schema(responses=UnreadMessagesSerializer)
     @action(detail=False, methods=["get"], url_path="unread-count")
     def unread_count(self, request):
-        count = MessageRecipient.objects.filter(
-            message__school=request.school, user=request.user, read_at__isnull=True, deleted_at__isnull=True
-        ).count()
-        return Response({"unread": count})
+        return Response({"unread": services.unread_in_inbox(request)})
 
     @extend_schema(responses=AudienceOptionSerializer(many=True))
     @action(detail=False, methods=["get"], pagination_class=None, filter_backends=[])
@@ -273,3 +375,32 @@ class MessageViewSet(viewsets.GenericViewSet):
         found = list(users[:PEOPLE_LIMIT].values_list("pk", flat=True))
         people = describe(request.school, found)
         return Response(PersonSerializer([people[pk] for pk in found], many=True).data)
+
+
+class DraftViewSet(
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Messages being written. Only their author ever sees them."""
+
+    queryset = MessageDraft.objects.all()
+    serializer_class = DraftSerializer
+    permission_classes = [IsAuthenticated, HasSchoolPermission]
+    required_permissions = {"*": ["messages.send"]}
+    student_access = frozenset({"*"})
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    filter_backends: list = []
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return MessageDraft.objects.none()
+        return services.drafts(self.request)
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user, school=self.request.school)
+        # A bound, so that nobody fills the database by leaving messages unfinished.
+        old = services.drafts(self.request).values_list("pk", flat=True)[MAX_DRAFTS:]
+        services.drafts(self.request).filter(pk__in=list(old)).delete()

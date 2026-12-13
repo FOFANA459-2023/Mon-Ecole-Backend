@@ -26,11 +26,13 @@ class Message(TimeStampedModel):
     )
     subject = models.CharField(max_length=150)
     body = models.TextField(max_length=10000)
-    audiences = models.JSONField(default=list)
+    audiences = models.JSONField(default=list)  # "To"
+    cc = models.JSONField(default=list, blank=True)
     attachment = models.FileField(upload_to=SchoolUploadPath("messages"), blank=True)
     attachment_name = models.CharField(max_length=200, blank=True)
-    # The sender removed it from "Sent"; those who received it keep it.
+    # The sender moved it to "Deleted", then deleted it for good; those who received it keep it.
     sender_deleted_at = models.DateTimeField(null=True, blank=True)
+    sender_purged_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
@@ -46,7 +48,11 @@ class MessageRecipient(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_messages"
     )
     read_at = models.DateTimeField(null=True, blank=True)
+    flagged = models.BooleanField(default=False)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    # "Deleted" is a folder one can restore from, until it is emptied.
     deleted_at = models.DateTimeField(null=True, blank=True)
+    purged_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["message", "user"], name="uniq_message_recipient")]
@@ -54,3 +60,30 @@ class MessageRecipient(models.Model):
 
     def __str__(self):
         return f"{self.message_id} → {self.user_id}"
+
+
+class MessageDraft(TimeStampedModel):
+    """A message being written: its author's alone, and checked like any other only when it is sent."""
+
+    class Mode(models.TextChoices):
+        NEW = "new"
+        REPLY = "reply"
+        FORWARD = "forward"
+
+    school = models.ForeignKey("schools.School", on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="message_drafts"
+    )
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.NEW)
+    # The message it answers or forwards.
+    origin = models.ForeignKey(Message, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    to = models.JSONField(default=list, blank=True)
+    cc = models.JSONField(default=list, blank=True)
+    subject = models.CharField(max_length=150, blank=True)
+    body = models.TextField(max_length=10000, blank=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-id"]
+
+    def __str__(self):
+        return self.subject or f"Draft {self.pk}"

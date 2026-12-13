@@ -5,7 +5,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
 
-from apps.core.pdf import LIGHT, MUTED, NAVY, TEAL, format_date, image_reader, labels_for, pdf_response
+from apps.core.pdf import GREEN, LIGHT, MUTED, NAVY, format_date, image_reader, labels_for, pdf_response
 
 __all__ = ["pdf_response", "student_cards_pdf"]
 
@@ -92,7 +92,7 @@ def _draw_card(c, x: float, y: float, student, enrollment, school, labels, logo)
         line_y -= 4.6 * mm
 
     # Accent stripe.
-    c.setFillColor(TEAL)
+    c.setFillColor(GREEN)
     c.rect(x + 3 * mm, y + 2.5 * mm, CARD_W - 6 * mm, 0.8 * mm, stroke=0, fill=1)
     c.restoreState()
 
