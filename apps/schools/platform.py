@@ -9,7 +9,7 @@ Director's forgotten password).
 import re
 
 from django.db import transaction
-from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery
 from django.db.models.functions import Coalesce
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema, extend_schema_field
@@ -20,7 +20,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import Membership, Role
-from apps.accounts.permissions_registry import DIRECTOR
+from apps.accounts.permissions_registry import DIRECTOR, STUDENT
 from apps.accounts.services import (
     add_member,
     invitation_status,
@@ -167,9 +167,17 @@ class PlatformSchoolViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
             .annotate(n=Count("id"))
             .values("n")
         )
+        # Staff only: students who sign in are already in the student count.
+        members = (
+            Membership.objects.filter(school=OuterRef("pk"), is_active=True)
+            .exclude(roles__key=STUDENT)
+            .values("school")
+            .annotate(n=Count("id", distinct=True))
+            .values("n")
+        )
         return School.objects.annotate(
             student_count=Coalesce(Subquery(students, output_field=IntegerField()), 0),
-            member_count=Count("memberships", filter=Q(memberships__is_active=True), distinct=True),
+            member_count=Coalesce(Subquery(members, output_field=IntegerField()), 0),
         ).prefetch_related(Prefetch("memberships", queryset=directors, to_attr="director_memberships"))
 
     @extend_schema(request=RegisterSchoolSerializer, responses={201: PlatformSchoolSerializer})

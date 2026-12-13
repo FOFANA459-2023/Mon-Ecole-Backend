@@ -41,6 +41,8 @@ def visible_announcements(request, queryset):
     membership = getattr(request, "membership", None)
     if membership is None:  # the platform owner reads everything
         return queryset
+    if membership.is_student:
+        return queryset.filter(for_students=True)
     role_ids = [role.pk for role in membership.roles.all()]
     return queryset.filter(Q(roles__isnull=True) | Q(roles__in=role_ids)).distinct()
 
@@ -61,6 +63,7 @@ class AnnouncementViewSet(TenantModelViewSet):
 
     queryset = Announcement.objects.select_related("created_by").prefetch_related("roles")
     serializer_class = AnnouncementSerializer
+    student_access = frozenset({"list", "retrieve"})
     audit_module = "administration"
     required_permissions = READ_MANAGE
     search_fields = ["title", "body"]

@@ -17,7 +17,7 @@ from apps.audit import services as audit
 from apps.core.tasks import send_email_task
 
 from .models import Membership, Role
-from .permissions_registry import ALL_CODES, DIRECTOR, SYSTEM_ROLES
+from .permissions_registry import ALL_CODES, DIRECTOR, STUDENT, SYSTEM_ROLES
 
 User = get_user_model()
 
@@ -161,7 +161,9 @@ def resend_invitation(membership, *, request=None) -> None:
 
 
 @transaction.atomic
-def reset_password(membership: Membership, new_password: str, *, request=None) -> None:
+def reset_password(
+    membership: Membership, new_password: str, *, validity: timedelta = INVITATION_VALIDITY, request=None
+) -> None:
     """Someone forgot their password: whoever manages them (the Director for their staff, the platform
     owner for Directors) gives them a temporary one in person. They choose their own at the next sign-in,
     and are signed out everywhere meanwhile."""
@@ -182,7 +184,7 @@ def reset_password(membership: Membership, new_password: str, *, request=None) -
         raise ValidationError({"new_password": list(exc.messages)}) from None
     user.set_password(new_password)
     user.must_change_password = True
-    user.invitation_expires_at = timezone.now() + INVITATION_VALIDITY
+    user.invitation_expires_at = timezone.now() + validity
     # Handed over in person by someone who knows them: no email confirmation is waited for.
     if user.email_verified_at is None:
         user.email_verified_at = timezone.now()
@@ -196,7 +198,7 @@ def reset_password(membership: Membership, new_password: str, *, request=None) -
         school=membership.school,
         instance=membership,
         module="users",
-        summary=f"Temporary password set for {user.email}",
+        summary=f"Temporary password set for {user.email if user.has_real_email else user.username}",
     )
 
 
@@ -227,6 +229,14 @@ def _check_director_change(membership, *, new_roles=None, deactivating=False, re
             raise ValidationError(_("A school must keep at least one active Director."))
 
 
+def _refuse_student_role(roles) -> None:
+    """Students get their access from their student record (see people.services.give_student_login)."""
+    if any(r.key == STUDENT for r in roles or []):
+        raise ValidationError(
+            {"role_ids": [_("Give students their access from their student record, not from here.")]}
+        )
+
+
 def _roles_summary(roles) -> list[str]:
     return sorted(r.name for r in roles)
 
@@ -244,6 +254,7 @@ def add_member(
     request=None,
 ) -> Membership:
     email = email.strip().lower()
+    _refuse_student_role(roles)
     if any(r.key == DIRECTOR for r in roles) and not _acting_as_owner(request):
         raise ValidationError(
             {"role_ids": [_("Only the platform owner can grant or remove the Director role.")]}
@@ -297,6 +308,7 @@ def update_member(
     acting_user = getattr(request, "user", None)
     if is_active is False and acting_user is not None and membership.user_id == acting_user.pk:
         raise ValidationError({"is_active": _("You cannot remove your own access.")})
+    _refuse_student_role(roles)
     _check_director_change(membership, new_roles=roles, deactivating=is_active is False, request=request)
 
     user = membership.user

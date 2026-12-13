@@ -72,7 +72,7 @@ def me_payload(user, request) -> dict:
     return {
         "id": user.id,
         "username": user.username,
-        "email": user.email,
+        "email": user.email if user.has_real_email else "",
         "first_name": user.first_name,
         "last_name": user.last_name,
         "full_name": user.full_name,
@@ -88,6 +88,13 @@ class MeUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ["first_name", "last_name", "phone", "language"]
+
+    def validate(self, attrs):
+        # A student's name is the one on their school record: nobody signs the forum with another name.
+        if self.instance is not None and self.instance.student_profiles.exists():
+            attrs.pop("first_name", None)
+            attrs.pop("last_name", None)
+        return attrs
 
 
 class ChangePasswordSerializer(serializers.Serializer):

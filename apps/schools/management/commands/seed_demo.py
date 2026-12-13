@@ -10,6 +10,7 @@ from apps.accounts.models import Membership, Role
 from apps.schools.models import School
 from apps.schools.services import create_school
 
+from ._demo_learning import seed_learning
 from ._demo_school_data import seed_school_data
 
 User = get_user_model()
@@ -99,9 +100,12 @@ class Command(BaseCommand):
 
         for school in schools.values():
             seed_school_data(school, self.stdout)
+            student = "eleve" if school.default_language == "fr" else "student"
+            seed_learning(school, self.stdout, account=(student, opts["password"]))
 
         self.stdout.write(
             self.style.SUCCESS(
-                "Demo data ready. Sign in with any @monecole.test account (admin@ is the platform owner)."
+                "Demo data ready. Sign in with any @monecole.test account (admin@ is the platform owner), "
+                "or as a student: eleve, student."
             )
         )

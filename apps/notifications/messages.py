@@ -43,6 +43,22 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "fr": ("Examen le {date} : {title}", "{levels}"),
         "en": ("Exam on {date}: {title}", "{levels}"),
     },
+    "homework_new": {
+        "fr": ("Nouveau devoir : {subject}", "{title} — à rendre pour le {date}."),
+        "en": ("New homework: {subject}", "{title} — due on {date}."),
+    },
+    "homework_reviewed": {
+        "fr": ("Devoir commenté : {subject}", "Votre enseignant a commenté « {title} »."),
+        "en": ("Homework commented: {subject}", "Your teacher commented on “{title}”."),
+    },
+    "forum_topic": {
+        "fr": ("Nouvelle question : {subject} — {class_name}", "{author} : {title}"),
+        "en": ("New question: {subject} — {class_name}", "{author}: {title}"),
+    },
+    "forum_reply": {
+        "fr": ("Réponse : {title}", "{author} : {excerpt}"),
+        "en": ("Reply: {title}", "{author}: {excerpt}"),
+    },
     # Emails to parents (when the school turns them on).
     "parent_payment_due": {
         "fr": (

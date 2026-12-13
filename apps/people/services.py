@@ -1,5 +1,8 @@
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
+from django.utils.text import slugify
 from django.utils.translation import gettext as _
 from rest_framework.exceptions import ValidationError
 
@@ -87,6 +90,9 @@ def update_student(student: Student, *, data: dict, request=None) -> Student:
     for field, value in data.items():
         setattr(student, field, value)
     student.save()
+    if student.user is not None and {"first_name", "last_name"} & set(data):
+        student.user.first_name, student.user.last_name = student.first_name, student.last_name
+        student.user.save(update_fields=["first_name", "last_name"])
     old_changed, new_changed = audit.diff(old, audit.snapshot(student, STUDENT_FIELDS))
     if new_changed:
         audit.record(
@@ -115,6 +121,7 @@ def archive_student(student: Student, *, request=None) -> Student:
         module="students",
         summary=f"Student archived: {student.full_name}",
     )
+    _set_student_login_active(student, False)
     return student
 
 
@@ -130,7 +137,99 @@ def restore_student(student: Student, *, request=None) -> Student:
         module="students",
         summary=f"Student restored: {student.full_name}",
     )
+    _set_student_login_active(student, True)
     return student
+
+
+# --- students' sign-in ------------------------------------------------------------------------
+
+# Logins are printed and handed out in class: they stay valid longer than a staff invitation.
+STUDENT_LOGIN_VALIDITY = timedelta(days=30)
+
+
+def _set_student_login_active(student: Student, active: bool) -> None:
+    from apps.accounts.models import Membership
+    from apps.accounts.services import revoke_refresh_tokens
+
+    if student.user_id is None:
+        return
+    Membership.objects.filter(school=student.school, user=student.user).update(is_active=active)
+    if not active:
+        revoke_refresh_tokens(student.user)
+
+
+def student_username(student: Student) -> str:
+    """Something a child can type: "awa.diallo", then "awa.diallo2" for the next one."""
+    from apps.accounts.models import User
+
+    first = slugify(student.first_name.split()[0] if student.first_name.split() else "").replace("-", "")
+    last = slugify(student.last_name).replace("-", "")
+    base = ".".join(filter(None, [first, last]))[:60] or f"eleve{student.pk}"
+    taken = {
+        name.lower()
+        for name in User.objects.filter(username__istartswith=base).values_list("username", flat=True)
+    }
+    candidate, n = base, 2
+    while candidate in taken:
+        candidate, n = f"{base}{n}", n + 1
+    return candidate
+
+
+@transaction.atomic
+def give_student_login(student: Student, *, request=None) -> tuple[str, str]:
+    """Create the student's account, or give a new temporary password to the one they have (a suspended one
+    works again). No email is needed: the school hands over the username and the password, shown only once.
+    The student chooses their own password at the first sign-in."""
+    from apps.accounts.models import PLACEHOLDER_DOMAIN, Membership, Role, User
+    from apps.accounts.permissions_registry import STUDENT
+    from apps.accounts.services import generate_temporary_password, reset_password
+
+    if student.status != Student.Status.ACTIVE:
+        raise ValidationError(_("This student is archived. Restore them first."))
+    user = student.user
+    if user is None:
+        username = student_username(student)
+        user = User(
+            username=username,
+            email=f"{username}@{PLACEHOLDER_DOMAIN}",
+            first_name=student.first_name,
+            last_name=student.last_name,
+            language=student.school.default_language,
+        )
+        user.set_unusable_password()
+        user.save()
+        student.user = user
+        student.save(update_fields=["user", "updated_at"])
+        audit.record(
+            "create",
+            request=request,
+            school=student.school,
+            instance=student,
+            module="students",
+            summary=f"Student sign-in created: {student.full_name} ({username})",
+        )
+    membership, _created = Membership.objects.get_or_create(user=user, school=student.school)
+    if not membership.is_active:
+        membership.is_active = True
+        membership.save(update_fields=["is_active", "updated_at"])
+    membership.roles.set(Role.objects.filter(school=student.school, key=STUDENT))
+    password = generate_temporary_password()
+    reset_password(membership, password, validity=STUDENT_LOGIN_VALIDITY, request=request)
+    return user.username, password
+
+
+@transaction.atomic
+def suspend_student_login(student: Student, *, request=None) -> None:
+    if student.user_id is None:
+        raise ValidationError(_("This student has no sign-in."))
+    _set_student_login_active(student, False)
+    audit.record(
+        "update",
+        request=request,
+        instance=student,
+        module="students",
+        summary=f"Student sign-in suspended: {student.full_name}",
+    )
 
 
 def set_photo(instance, file, *, module: str, request=None):

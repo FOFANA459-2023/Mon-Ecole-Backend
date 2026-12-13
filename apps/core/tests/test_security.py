@@ -64,6 +64,24 @@ ANY_MEMBER = {
     ("get", "api/v1/jobs/1/download/"),
 }
 
+# What a signed-in student may call; everything else is refused, whatever the Student role says. Each of these
+# shows them their own school life only (tested in apps.learning and apps.messaging).
+STUDENT_MAY = {
+    ("get", "api/v1/announcements/"),
+    ("get", "api/v1/announcements/1/"),
+    ("get", "api/v1/courses/"),
+    ("get", "api/v1/courses/1/"),
+    ("get", "api/v1/homework/"),
+    ("get", "api/v1/homework/1/"),
+    ("get", "api/v1/homework/1/file/"),
+    ("post", "api/v1/homework/1/submit/"),
+    ("delete", "api/v1/homework/1/submit/"),
+    ("get", "api/v1/submissions/1/file/"),
+    ("get", "api/v1/agenda/"),
+    ("get", "api/v1/my-results/"),
+}
+STUDENT_MAY_UNDER = ("api/v1/forum/", "api/v1/messages/", "api/v1/notifications/")
+
 _PARAMS = [
     (re.compile(r"\(\?P<pk>[^)]*\)"), "1"),
     (re.compile(r"\(\?P<link_id>[^)]*\)"), "1"),
@@ -149,6 +167,30 @@ def test_other_schools_do_not_exist(method, path, school, other_school, make_mem
     outsider = make_member(other_school, "director")
     response = _call(client_for(outsider, school), method, path)
     assert response.status_code == 404, f"{method.upper()} /{path} answered {response.status_code}"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        e
+        for e in ENDPOINTS
+        if e[1] not in PUBLIC_ROUTES | PERSONAL_ROUTES
+        and e not in STUDENT_MAY
+        and not e[1].startswith(STUDENT_MAY_UNDER)
+    ],
+)
+def test_students_are_refused_everywhere_else(method, path, school, make_student, client_for):
+    from apps.accounts.models import Role
+    from apps.accounts.permissions_registry import ALL_CODES
+    from apps.people.services import give_student_login
+
+    # Even if someone widened the Student role by mistake.
+    Role.objects.filter(school=school, key="student").update(permissions=sorted(ALL_CODES))
+    student = make_student()
+    give_student_login(student)
+    response = _call(client_for(student.user, school), method, path)
+    assert response.status_code in {403, 405}, f"{method.upper()} /{path} answered {response.status_code}"
 
 
 @pytest.mark.django_db

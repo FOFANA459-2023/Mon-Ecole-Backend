@@ -46,6 +46,7 @@ class AnnouncementSerializer(serializers.ModelSerializer):
             "priority",
             "roles",
             "role_names",
+            "for_students",
             "publish_at",
             "expires_on",
             "pinned",

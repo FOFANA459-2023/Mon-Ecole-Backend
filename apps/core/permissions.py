@@ -18,12 +18,19 @@ def required_permissions_for(view, request) -> list[str] | None:
     return mapping.get("*")
 
 
+def open_to_students(view, request) -> bool:
+    """Students are refused everywhere unless the view names the action (or "*") in `student_access`."""
+    allowed: frozenset[str] = getattr(view, "student_access", frozenset())
+    action = getattr(view, "action", None) or request.method.lower()
+    return "*" in allowed or action in allowed
+
+
 class HasSchoolPermission(BasePermission):
     def has_permission(self, request, view):
         if not (request.user and request.user.is_authenticated):
             return False
         access = resolve_school_access(request)
         required = required_permissions_for(view, request)
-        if required is None:
+        if required is None or (access.is_student and not open_to_students(view, request)):
             return False
         return all(code in access.permissions for code in required)

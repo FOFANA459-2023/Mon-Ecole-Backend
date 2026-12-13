@@ -200,7 +200,35 @@ class StudentListSerializer(serializers.ModelSerializer):
         }
 
 
+class StudentLoginSerializer(serializers.Serializer):
+    """The student's sign-in, as the school sees it."""
+
+    username = serializers.CharField()
+    is_active = serializers.BooleanField()
+    last_login = serializers.DateTimeField(allow_null=True)
+    must_change_password = serializers.BooleanField()
+
+
+class NewLoginSerializer(serializers.Serializer):
+    """Shown once: the temporary password is not stored anywhere readable."""
+
+    student = serializers.IntegerField()
+    full_name = serializers.CharField()
+    username = serializers.CharField()
+    temporary_password = serializers.CharField()
+
+
+class ClassLoginsSerializer(serializers.Serializer):
+    class_group = TenantPrimaryKeyRelatedField(queryset=ClassGroup.objects.all())
+
+
+class ClassLoginsResultSerializer(serializers.Serializer):
+    logins = NewLoginSerializer(many=True)
+    remaining = serializers.IntegerField(help_text="Students of the class still without a sign-in.")
+
+
 class StudentSerializer(StudentListSerializer):
+    login = serializers.SerializerMethodField()
     guardians = GuardianLinkSerializer(source="guardian_links", many=True, read_only=True)
     enrollments = serializers.SerializerMethodField()
     student_number = serializers.CharField(max_length=30, required=False, allow_blank=True)
@@ -217,8 +245,20 @@ class StudentSerializer(StudentListSerializer):
             "created_at",
             "guardians",
             "enrollments",
+            "login",
         ]
         read_only_fields = ["status", "archived_at", "created_at"]
+
+    @extend_schema_field(StudentLoginSerializer(allow_null=True))
+    def get_login(self, obj) -> dict | None:
+        if obj.user_id is None:
+            return None
+        return {
+            "username": obj.user.username,
+            "is_active": obj.user.memberships.filter(school=obj.school_id, is_active=True).exists(),
+            "last_login": obj.user.last_login,
+            "must_change_password": obj.user.must_change_password,
+        }
 
     @extend_schema_field(EnrollmentBriefSerializer(many=True))
     def get_enrollments(self, obj) -> list[dict]:

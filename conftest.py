@@ -193,3 +193,41 @@ def cash_session(school):
     session.opened_at = timezone.make_aware(timezone.datetime(2026, 9, 1, 7, 30))
     session.save(update_fields=["opened_at"])
     return session
+
+
+@pytest.fixture
+def make_pupil(school, year, make_student):
+    """A student enrolled in a class this year, with a sign-in: returns (student, user)."""
+    from apps.enrollments.models import Enrollment
+    from apps.people.services import give_student_login
+
+    def _make(class_group, first_name="Awa", last_name="Diallo", *, login=True, **extra):
+        student = make_student(first_name, last_name, **extra)
+        Enrollment.objects.create(
+            school=school,
+            student=student,
+            academic_year=class_group.academic_year,
+            class_group=class_group,
+            enrollment_date=class_group.academic_year.start_date,
+        )
+        if login:
+            give_student_login(student)
+        return student, student.user
+
+    return _make
+
+
+@pytest.fixture
+def make_course(school):
+    """A subject taught in a class, with its teacher."""
+    from apps.academics.models import ClassSubject, Subject
+
+    def _make(class_group, name="Mathématiques", teacher=None):
+        subject, _created = Subject.objects.get_or_create(
+            school=school, name=name, defaults={"code": name[:4].upper()}
+        )
+        return ClassSubject.objects.create(
+            school=school, class_group=class_group, subject=subject, teacher=teacher
+        )
+
+    return _make

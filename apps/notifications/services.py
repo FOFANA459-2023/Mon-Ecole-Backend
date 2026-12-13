@@ -22,6 +22,8 @@ DEFAULTS: dict[str, tuple[bool, bool]] = {
     Kind.ANNOUNCEMENT: (True, False),
     Kind.ANNOUNCEMENT_IMPORTANT: (True, True),
     Kind.GRADES_SUBMITTED: (True, False),
+    Kind.HOMEWORK: (True, False),
+    Kind.FORUM: (True, False),
     Kind.GRADES_SENT_BACK: (True, True),
     Kind.GRADES_PUBLISHED: (True, False),
     Kind.ABSENCE_ALERT: (True, False),
@@ -79,7 +81,7 @@ def notify(
                 created += 1
             except IntegrityError:  # already notified of this event
                 continue
-        if by_email and user.email:
+        if by_email and user.has_real_email:
             url = f"{settings.FRONTEND_URL.rstrip('/')}{link}" if link else settings.FRONTEND_URL
             queue_email(
                 school,

@@ -111,13 +111,19 @@ class EraseIncomplete(Exception):
 
 @transaction.atomic
 def erase_school(school: School) -> dict[str, int]:
-    """Delete a school and every row that belongs to it. Accounts stay (people may belong to other schools).
+    """Delete a school and every row that belongs to it. Staff accounts stay (people may belong to other
+    schools); the accounts made for its students go with it.
 
     Tenant tables protect each other (payments protect invoices, grades protect enrolments...), so rows are
     deleted in passes until nothing is left; each pass removes whatever no longer has a protector.
     """
+    from apps.accounts.models import User
+
     removed: dict[str, int] = {}
     models = school_models()
+    student_accounts = list(
+        User.objects.filter(student_profiles__school=school, is_superuser=False).values_list("pk", flat=True)
+    )
     for _ in range(40):
         remaining = 0
         for model, field in models:
@@ -136,4 +142,11 @@ def erase_school(school: School) -> dict[str, int]:
     else:
         raise EraseIncomplete(f"Could not remove everything from {school.code}.")
     school.delete()
+    User.objects.filter(
+        pk__in=student_accounts,
+        memberships=None,
+        staff_profiles=None,
+        guardian_profiles=None,
+        student_profiles=None,
+    ).delete()
     return removed

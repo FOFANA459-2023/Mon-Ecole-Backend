@@ -16,6 +16,7 @@ MODULES: list[tuple[str, str, list[tuple[str, str]]]] = [
             ("students.archive", "Archive students"),
             ("students.transfer", "Transfer students"),
             ("students.export", "Export student lists"),
+            ("students.access", "Give students their sign-in, reset or suspend it"),
         ],
     ),
     (
@@ -95,6 +96,22 @@ MODULES: list[tuple[str, str, list[tuple[str, str]]]] = [
             ("grades.reopen", "Reopen published grades"),
         ],
     ),
+    (
+        "learning",
+        "Courses & forum",
+        [
+            ("learning.view", "Open courses, homework and the forum"),
+            ("learning.manage", "Set homework and run the forum of one's courses"),
+        ],
+    ),
+    (
+        "messages",
+        "Internal mail",
+        [
+            ("messages.send", "Use the school's internal mailbox"),
+            ("messages.broadcast", "Write to groups: everyone, all students, all teachers, a class"),
+        ],
+    ),
     ("reportcards", "Report cards", [("reportcards.generate", "Generate report cards")]),
     ("reports", "Reports", [("reports.view", "View reports"), ("reports.export", "Export reports")]),
     (
@@ -125,6 +142,11 @@ def _codes(*prefixes: str) -> list[str]:
 # platform owner may grant or remove it. The owner is not a school member: see User.is_superuser.
 DIRECTOR = "director"
 
+# Students sign in with an account tied to their student record. Their rights are fixed here (a school cannot
+# widen them), and they only reach the views that say so: see `student_access` in apps.core.permissions.
+STUDENT = "student"
+STUDENT_CODES: frozenset[str] = frozenset({"learning.view", "messages.send"})
+
 SYSTEM_ROLES: dict[str, dict] = {
     DIRECTOR: {
         "name": "School Director / Principal",
@@ -134,7 +156,7 @@ SYSTEM_ROLES: dict[str, dict] = {
     "admin_staff": {
         "name": "Administrative Staff",
         "description": "Student registration, records, classes and administrative functions.",
-        "permissions": _codes("dashboard", "students", "enrollments", "administration")
+        "permissions": _codes("dashboard", "students", "enrollments", "administration", "messages")
         + [
             "classes.view",
             "classes.view_all",
@@ -143,6 +165,7 @@ SYSTEM_ROLES: dict[str, dict] = {
             "attendance.view",
             "attendance.staff",
             "reports.view",
+            "learning.view",
         ],
     },
     "accountant": {
@@ -157,6 +180,7 @@ SYSTEM_ROLES: dict[str, dict] = {
             "classes.view_all",
             "reports.view",
             "reports.export",
+            "messages.send",
         ],
     },
     "teacher": {
@@ -173,7 +197,16 @@ SYSTEM_ROLES: dict[str, dict] = {
             "grades.enter",
             "grades.submit",
             "ai.use",
+            "learning.view",
+            "learning.manage",
+            "messages.send",
+            "messages.broadcast",
         ],
+    },
+    STUDENT: {
+        "name": "Student",
+        "description": "Their own courses, homework, published marks, the forum and the internal mail.",
+        "permissions": sorted(STUDENT_CODES),
     },
     "parent": {
         "name": "Parent / Guardian",
