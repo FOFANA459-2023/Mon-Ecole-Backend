@@ -6827,6 +6827,135 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/sign-ins/:
+    get:
+      operationId: sign_ins_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Quel champ utiliser pour classer les résultats.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Un numéro de page de l'ensemble des résultats.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Nombre de résultats à retourner par page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Un terme de recherche.
+        schema:
+          type: string
+      - in: query
+        name: who
+        schema:
+          type: string
+          enum:
+          - staff
+          - students
+      tags:
+      - sign-ins
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSignInList'
+          description: ''
+  /api/v1/sign-ins/{id}/new-password/:
+    post:
+      operationId: sign_ins_new_password_create
+      description: |-
+        A temporary password made by the system, shown only in this answer. The person is signed out
+        everywhere and chooses their own password at the next sign-in.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: Un(une) valeur entière unique identifiant ce(cette) membership.
+        required: true
+      tags:
+      - sign-ins
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewPassword'
+          description: ''
+  /api/v1/sign-ins/class-logins/:
+    post:
+      operationId: sign_ins_class_logins_create
+      description: 'Sign-ins for the students of a class who have none: call again
+        while `remaining` is above zero.'
+      tags:
+      - sign-ins
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassLoginsResult'
+          description: ''
+  /api/v1/sign-ins/classes/:
+    get:
+      operationId: sign_ins_classes_list
+      description: The current year's classes, with how many students still have no
+        sign-in.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Quel champ utiliser pour classer les résultats.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: Un terme de recherche.
+        schema:
+          type: string
+      tags:
+      - sign-ins
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SignInClass'
+          description: ''
   /api/v1/staff/:
     get:
       operationId: staff_list
@@ -9153,6 +9282,18 @@ components:
     BlankEnum:
       enum:
       - ''
+    BlockedEnum:
+      enum:
+      - self
+      - platform
+      - director
+      - manager
+      - other_school
+      - suspended
+      type: string
+      description: "* `` - \n* `self` - self\n* `platform` - platform\n* `director`
+        - director\n* `manager` - manager\n* `other_school` - other_school\n* `suspended`
+        - suspended"
     CalendarEvent:
       type: object
       properties:
@@ -12591,6 +12732,20 @@ components:
       - student
       - temporary_password
       - username
+    NewPassword:
+      type: object
+      description: 'Shown once: the temporary password is not stored anywhere readable.'
+      properties:
+        name:
+          type: string
+        login:
+          type: string
+        temporary_password:
+          type: string
+      required:
+      - login
+      - name
+      - temporary_password
     NewStudentRequest:
       type: object
       properties:
@@ -13293,6 +13448,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Refund'
+    PaginatedSignInList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SignIn'
     PaginatedStaffList:
       type: object
       required:
@@ -15537,6 +15715,89 @@ components:
       - student
       - student_name
       - student_number
+    SignIn:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        is_student:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+        class_name:
+          type: string
+          description: A student's class.
+        login:
+          type: string
+          description: 'What the person types to sign in: a username or an email.'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SignInStatusEnum'
+          description: |-
+            temporary: a temporary password they have not replaced yet; expired: it is no longer valid; unconfirmed: the invitation email was never opened.
+
+            * `active` - active
+            * `temporary` - temporary
+            * `expired` - expired
+            * `unconfirmed` - unconfirmed
+            * `suspended` - suspended
+        last_login:
+          type: string
+          format: date-time
+          nullable: true
+        blocked:
+          description: "Why this person's password cannot be reset here; empty when
+            it can.\n\n* `` - \n* `self` - self\n* `platform` - platform\n* `director`
+            - director\n* `manager` - manager\n* `other_school` - other_school\n*
+            `suspended` - suspended"
+          oneOf:
+          - $ref: '#/components/schemas/BlockedEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+      required:
+      - blocked
+      - class_name
+      - id
+      - is_student
+      - last_login
+      - login
+      - name
+      - roles
+      - status
+    SignInClass:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        students:
+          type: integer
+        missing:
+          type: integer
+          description: Students of the class without a sign-in.
+      required:
+      - id
+      - missing
+      - name
+      - students
+    SignInStatusEnum:
+      enum:
+      - active
+      - temporary
+      - expired
+      - unconfirmed
+      - suspended
+      type: string
+      description: |-
+        * `active` - active
+        * `temporary` - temporary
+        * `expired` - expired
+        * `unconfirmed` - unconfirmed
+        * `suspended` - suspended
     SourceTotal:
       type: object
       properties:
@@ -15903,6 +16164,11 @@ components:
           - $ref: '#/components/schemas/PrimaryGuardian'
           nullable: true
           readOnly: true
+        activity:
+          allOf:
+          - $ref: '#/components/schemas/StudentActivity'
+          nullable: true
+          readOnly: true
         place_of_birth:
           type: string
           maxLength: 100
@@ -15945,6 +16211,7 @@ components:
           nullable: true
           readOnly: true
       required:
+      - activity
       - archived_at
       - created_at
       - current_enrollment
@@ -16004,6 +16271,18 @@ components:
       - student
       - student_name
       - student_number
+    StudentActivity:
+      type: object
+      properties:
+        has_login:
+          type: boolean
+        last_login:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - has_login
+      - last_login
     StudentAttendance:
       type: object
       properties:
@@ -16173,7 +16452,13 @@ components:
           - $ref: '#/components/schemas/PrimaryGuardian'
           nullable: true
           readOnly: true
+        activity:
+          allOf:
+          - $ref: '#/components/schemas/StudentActivity'
+          nullable: true
+          readOnly: true
       required:
+      - activity
       - current_enrollment
       - first_name
       - full_name

@@ -49,6 +49,8 @@ USERS = [
     ("secretariat@monecole.test", "Fatoumata", "Bah", {"horizon": ["admin_staff"]}),
     ("comptable@monecole.test", "Ibrahima", "Sow", {"horizon": ["accountant"]}),
     ("enseignant@monecole.test", "Mariama", "Condé", {"horizon": ["teacher"]}),
+    ("informatique@monecole.test", "Sékou", "Traoré", {"horizon": ["it_staff"]}),
+    ("it@monecole.test", "Alfred", "Zinnah", {"brightfuture": ["it_staff"]}),
     ("teacher@monecole.test", "James", "Kollie", {"brightfuture": ["teacher"]}),
 ]
 
@@ -93,7 +95,8 @@ class Command(BaseCommand):
         demo_user(*OWNER, is_superuser=True, is_staff=True)
 
         for email, first, last, access in USERS:
-            user = demo_user(email, first, last)
+            language = schools[next(iter(access))].default_language
+            user = demo_user(email, first, last, language=language)
             for code, role_keys in access.items():
                 membership, _ = Membership.objects.get_or_create(user=user, school=schools[code])
                 membership.roles.set(Role.objects.filter(school=schools[code], key__in=role_keys))

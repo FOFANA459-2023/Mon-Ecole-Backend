@@ -42,9 +42,6 @@ ACTIVE_ENROLLMENTS = Prefetch(
 GUARDIAN_LINKS = Prefetch("guardian_links", queryset=StudentGuardian.objects.select_related("guardian"))
 
 
-LOGINS_PER_CALL = 10
-
-
 class StudentFilter(django_filters.FilterSet):
     academic_year = django_filters.NumberFilter(method="by_enrollment")
     class_group = django_filters.NumberFilter(method="by_enrollment")
@@ -131,7 +128,7 @@ def student_export_rows(students, language: str):
 
 
 class StudentViewSet(TenantModelViewSet):
-    queryset = Student.objects.prefetch_related(ACTIVE_ENROLLMENTS, GUARDIAN_LINKS)  # type: ignore[arg-type]
+    queryset = Student.objects.select_related("user").prefetch_related(ACTIVE_ENROLLMENTS, GUARDIAN_LINKS)
     audit_module = "students"
     filterset_class = StudentFilter
     search_fields = [
@@ -208,21 +205,13 @@ class StudentViewSet(TenantModelViewSet):
     def restore(self, request, pk=None):
         return self._detail(services.restore_student(self.get_object(), request=request))
 
-    @staticmethod
-    def _new_login(student, request) -> dict:
-        username, password = services.give_student_login(student, request=request)
-        return {
-            "student": student.pk,
-            "full_name": student.full_name,
-            "username": username,
-            "temporary_password": password,
-        }
-
     @extend_schema(request=None, responses=NewLoginSerializer)
     @action(detail=True, methods=["post"])
     def login(self, request, pk=None):
         """Create the student's sign-in, or give them a new temporary password (shown only in this answer)."""
-        return Response(NewLoginSerializer(self._new_login(self.get_object(), request)).data)
+        return Response(
+            NewLoginSerializer(services.new_student_login(self.get_object(), request=request)).data
+        )
 
     @extend_schema(request=None, responses=StudentSerializer)
     @login.mapping.delete
@@ -238,19 +227,10 @@ class StudentViewSet(TenantModelViewSet):
         purpose): call again while `remaining` is above zero."""
         serializer = ClassLoginsSerializer(data=request.data, context=self.get_serializer_context())
         serializer.is_valid(raise_exception=True)
-        waiting = (
-            self.get_queryset()
-            .filter(
-                status=Student.Status.ACTIVE,
-                user__isnull=True,
-                id__in=Enrollment.objects.filter(
-                    status="active", class_group=serializer.validated_data["class_group"]
-                ).values("student_id"),
-            )
-            .order_by("last_name", "first_name", "id")
+        result = services.give_class_logins(
+            self.get_queryset(), serializer.validated_data["class_group"], request=request
         )
-        logins = [self._new_login(student, request) for student in waiting[:LOGINS_PER_CALL]]
-        return Response(ClassLoginsResultSerializer({"logins": logins, "remaining": waiting.count()}).data)
+        return Response(ClassLoginsResultSerializer(result).data)
 
     @extend_schema(request={"multipart/form-data": PhotoSerializer}, responses=StudentSerializer)
     @action(detail=True, methods=["post"])

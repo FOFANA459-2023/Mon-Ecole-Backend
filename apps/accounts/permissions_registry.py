@@ -123,7 +123,14 @@ MODULES: list[tuple[str, str, list[tuple[str, str]]]] = [
         ],
     ),
     ("settings", "Settings", [("settings.manage", "Manage school settings")]),
-    ("users", "Users & roles", [("users.manage", "Manage users and roles")]),
+    (
+        "users",
+        "Users & roles",
+        [
+            ("users.manage", "Manage users and roles"),
+            ("users.support", "Help people sign in: give a new password (never the Director's)"),
+        ],
+    ),
     ("audit", "Audit log", [("audit.view", "View the audit log")]),
     ("ai", "AI assistant", [("ai.use", "Use AI features")]),
 ]
@@ -146,6 +153,9 @@ DIRECTOR = "director"
 # widen them), and they only reach the views that say so: see `student_access` in apps.core.permissions.
 STUDENT = "student"
 STUDENT_CODES: frozenset[str] = frozenset({"learning.view", "messages.send"})
+
+# The school's own technical support. Gives new passwords, and sees no school record, mark or amount.
+IT_STAFF = "it_staff"
 
 SYSTEM_ROLES: dict[str, dict] = {
     DIRECTOR: {
@@ -202,6 +212,11 @@ SYSTEM_ROLES: dict[str, dict] = {
             "messages.send",
             "messages.broadcast",
         ],
+    },
+    IT_STAFF: {
+        "name": "IT Staff",
+        "description": "Helps students, teachers and staff who cannot sign in. Never the Director's account.",
+        "permissions": ["messages.send", "users.support"],
     },
     STUDENT: {
         "name": "Student",

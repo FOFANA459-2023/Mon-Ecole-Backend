@@ -70,7 +70,7 @@ def test_archiving_ends_the_access(school, make_student):
 
 
 def test_a_whole_class_a_few_at_a_time(director, make_class, make_pupil, monkeypatch):
-    monkeypatch.setattr("apps.people.api.LOGINS_PER_CALL", 2)
+    monkeypatch.setattr("apps.people.services.LOGINS_PER_CALL", 2)
     class_group = make_class()
     for n in range(3):
         make_pupil(class_group, f"Awa{n}", login=False)

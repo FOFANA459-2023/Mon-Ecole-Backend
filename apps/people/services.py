@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import Any
 
 from django.db import transaction
 from django.utils import timezone
@@ -145,6 +146,7 @@ def restore_student(student: Student, *, request=None) -> Student:
 
 # Logins are printed and handed out in class: they stay valid longer than a staff invitation.
 STUDENT_LOGIN_VALIDITY = timedelta(days=30)
+LOGINS_PER_CALL = 10
 
 
 def _set_student_login_active(student: Student, active: bool) -> None:
@@ -160,14 +162,24 @@ def _set_student_login_active(student: Student, active: bool) -> None:
 
 def student_username(student: Student) -> str:
     """Something a child can type: "awa.diallo", then "awa.diallo2" for the next one."""
-    from apps.accounts.models import User
+    from apps.accounts.models import PLACEHOLDER_DOMAIN, User
 
     first = slugify(student.first_name.split()[0] if student.first_name.split() else "").replace("-", "")
     last = slugify(student.last_name).replace("-", "")
     base = ".".join(filter(None, [first, last]))[:60] or f"eleve{student.pk}"
+    # An account keeps its first address when its username is changed, so both can be in the way.
+    users = User.objects.all()
     taken = {
         name.lower()
-        for name in User.objects.filter(username__istartswith=base).values_list("username", flat=True)
+        for name in [
+            *users.filter(username__istartswith=base).values_list("username", flat=True),
+            *(
+                email.partition("@")[0]
+                for email in users.filter(
+                    email__istartswith=base, email__iendswith=f"@{PLACEHOLDER_DOMAIN}"
+                ).values_list("email", flat=True)
+            ),
+        ]
     }
     candidate, n = base, 2
     while candidate in taken:
@@ -216,6 +228,31 @@ def give_student_login(student: Student, *, request=None) -> tuple[str, str]:
     password = generate_temporary_password()
     reset_password(membership, password, validity=STUDENT_LOGIN_VALIDITY, request=request)
     return user.username, password
+
+
+@transaction.atomic
+def give_class_logins(students, class_group, *, request=None) -> dict[str, Any]:
+    """Sign-ins for those of `students` who are in the class and have none, a few at a time (hashing
+    passwords is slow on purpose). All of them or none: their passwords are only ever shown in the answer."""
+    from apps.enrollments.models import Enrollment
+
+    waiting = students.filter(
+        status=Student.Status.ACTIVE,
+        user__isnull=True,
+        id__in=Enrollment.objects.filter(status="active", class_group=class_group).values("student_id"),
+    ).order_by("last_name", "first_name", "id")
+    logins = [new_student_login(student, request=request) for student in waiting[:LOGINS_PER_CALL]]
+    return {"logins": logins, "remaining": waiting.count()}
+
+
+def new_student_login(student: Student, *, request=None) -> dict[str, Any]:
+    username, password = give_student_login(student, request=request)
+    return {
+        "student": student.pk,
+        "full_name": student.full_name,
+        "username": username,
+        "temporary_password": password,
+    }
 
 
 @transaction.atomic

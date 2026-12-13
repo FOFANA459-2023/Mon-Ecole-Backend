@@ -150,11 +150,17 @@ class GuardianLinkUpdateSerializer(serializers.Serializer):
     occupation = serializers.CharField(max_length=100, required=False, allow_blank=True)
 
 
+class StudentActivitySerializer(serializers.Serializer):
+    has_login = serializers.BooleanField()
+    last_login = serializers.DateTimeField(allow_null=True)
+
+
 class StudentListSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(read_only=True)
     photo_url = serializers.SerializerMethodField()
     current_enrollment = serializers.SerializerMethodField()
     primary_guardian = serializers.SerializerMethodField()
+    activity = serializers.SerializerMethodField()
 
     class Meta:
         model = Student
@@ -171,7 +177,21 @@ class StudentListSerializer(serializers.ModelSerializer):
             "photo_url",
             "current_enrollment",
             "primary_guardian",
+            "activity",
         ]
+
+    def _codes(self) -> frozenset[str]:
+        return getattr(self.context.get("request"), "permission_codes", frozenset())
+
+    @extend_schema_field(StudentActivitySerializer(allow_null=True))
+    def get_activity(self, obj) -> dict | None:
+        """When the student last signed in, for those who give the sign-ins and for their own teachers (who
+        only ever reach the students of their classes). Null for anyone else."""
+        codes = self._codes()
+        teaches = "attendance.record" in codes and "classes.view_all" not in codes
+        if "students.access" not in codes and not teaches:
+            return None
+        return {"has_login": obj.user_id is not None, "last_login": obj.user.last_login if obj.user else None}
 
     def get_photo_url(self, obj) -> str | None:
         return file_url(obj.photo, self.context.get("request"))
@@ -251,7 +271,8 @@ class StudentSerializer(StudentListSerializer):
 
     @extend_schema_field(StudentLoginSerializer(allow_null=True))
     def get_login(self, obj) -> dict | None:
-        if obj.user_id is None:
+        """Only for those who hand out the sign-ins: a teacher sees `activity`, never the username."""
+        if obj.user_id is None or "students.access" not in self._codes():
             return None
         return {
             "username": obj.user.username,
