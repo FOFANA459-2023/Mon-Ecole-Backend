@@ -181,6 +181,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/AcademicYear'
           description: ''
+  /api/v1/agenda/:
+    get:
+      operationId: agenda_list
+      description: 'The signed-in person''s calendar: school events, homework, tests
+        and exams.'
+      parameters:
+      - in: query
+        name: date_from
+        schema:
+          type: string
+          format: date
+        required: true
+      - in: query
+        name: date_to
+        schema:
+          type: string
+          format: date
+        required: true
+      tags:
+      - agenda
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgendaItem'
+          description: ''
   /api/v1/announcements/:
     get:
       operationId: announcements_list
@@ -1892,6 +1923,65 @@ paths:
                 type: string
                 format: binary
           description: ''
+  /api/v1/courses/:
+    get:
+      operationId: courses_list
+      description: 'Courses: the subjects of a class. A student sees theirs, a teacher
+        those they teach or lead.'
+      parameters:
+      - in: query
+        name: academic_year
+        schema:
+          type: integer
+        description: 'Staff only (default: current).'
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - courses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Course'
+          description: ''
+  /api/v1/courses/{id}/:
+    get:
+      operationId: courses_retrieve
+      description: 'Courses: the subjects of a class. A student sees theirs, a teacher
+        those they teach or lead.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this class subject.
+        required: true
+      tags:
+      - courses
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseDetail'
+          description: ''
   /api/v1/dashboard/summary/:
     get:
       operationId: dashboard_summary_retrieve
@@ -3137,6 +3227,254 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/forum/:
+    get:
+      operationId: forum_list
+      description: 'The forum: questions in a course, or open to the whole school.
+        Everyone who sees a topic may reply.'
+      parameters:
+      - in: query
+        name: course
+        schema:
+          type: integer
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: scope
+        schema:
+          type: string
+          enum:
+          - courses
+          - school
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: show
+        schema:
+          type: string
+          enum:
+          - mine
+          - unanswered
+      tags:
+      - forum
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTopicList'
+          description: ''
+    post:
+      operationId: forum_create
+      description: 'The forum: questions in a course, or open to the whole school.
+        Everyone who sees a topic may reply.'
+      tags:
+      - forum
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopicRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TopicRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TopicRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicDetail'
+          description: ''
+  /api/v1/forum/{id}/:
+    get:
+      operationId: forum_retrieve
+      description: 'The forum: questions in a course, or open to the whole school.
+        Everyone who sees a topic may reply.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this forum topic.
+        required: true
+      tags:
+      - forum
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicDetail'
+          description: ''
+    patch:
+      operationId: forum_partial_update
+      description: The author corrects their words; a moderator pins or closes. A
+        topic never moves.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this forum topic.
+        required: true
+      tags:
+      - forum
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedTopicRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedTopicRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedTopicRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicDetail'
+          description: ''
+    delete:
+      operationId: forum_destroy
+      description: A moderator, or the author as long as nobody has replied.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this forum topic.
+        required: true
+      tags:
+      - forum
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/forum/{id}/answer/{link_id}/:
+    post:
+      operationId: forum_answer_create
+      description: 'Mark the reply that answers the question: whoever asked decides,
+        or the teacher.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this forum topic.
+        required: true
+      - in: path
+        name: link_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - forum
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicDetail'
+          description: ''
+  /api/v1/forum/{id}/replies/{link_id}/:
+    delete:
+      operationId: forum_replies_destroy
+      description: 'The forum: questions in a course, or open to the whole school.
+        Everyone who sees a topic may reply.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this forum topic.
+        required: true
+      - in: path
+        name: link_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - forum
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/forum/{id}/reply/:
+    post:
+      operationId: forum_reply_create
+      description: 'The forum: questions in a course, or open to the whole school.
+        Everyone who sees a topic may reply.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this forum topic.
+        required: true
+      tags:
+      - forum
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplyInputRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReplyInputRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReplyInputRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopicDetail'
+          description: ''
   /api/v1/grade-categories/:
     get:
       operationId: grade_categories_list
@@ -3868,6 +4206,273 @@ paths:
               schema:
                 $ref: '#/components/schemas/Guardian'
           description: ''
+  /api/v1/homework/:
+    get:
+      operationId: homework_list
+      description: Homework of the courses one sees, soonest first. Whoever runs the
+        course sets it; students do it.
+      parameters:
+      - in: query
+        name: academic_year
+        schema:
+          type: integer
+        description: 'Staff only (default: current).'
+      - in: query
+        name: course
+        schema:
+          type: integer
+      - in: query
+        name: due_from
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: due_to
+        schema:
+          type: string
+          format: date-time
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - homework
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedHomeworkList'
+          description: ''
+    post:
+      operationId: homework_create
+      description: Homework of the courses one sees, soonest first. Whoever runs the
+        course sets it; students do it.
+      tags:
+      - homework
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HomeworkRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/HomeworkRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/HomeworkRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Homework'
+          description: ''
+  /api/v1/homework/{id}/:
+    get:
+      operationId: homework_retrieve
+      description: Homework of the courses one sees, soonest first. Whoever runs the
+        course sets it; students do it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this homework.
+        required: true
+      tags:
+      - homework
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Homework'
+          description: ''
+    patch:
+      operationId: homework_partial_update
+      description: Homework of the courses one sees, soonest first. Whoever runs the
+        course sets it; students do it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this homework.
+        required: true
+      tags:
+      - homework
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedHomeworkRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedHomeworkRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedHomeworkRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Homework'
+          description: ''
+    delete:
+      operationId: homework_destroy
+      description: Homework of the courses one sees, soonest first. Whoever runs the
+        course sets it; students do it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this homework.
+        required: true
+      tags:
+      - homework
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/homework/{id}/file/:
+    get:
+      operationId: homework_file_retrieve
+      description: Homework of the courses one sees, soonest first. Whoever runs the
+        course sets it; students do it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this homework.
+        required: true
+      tags:
+      - homework
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/homework/{id}/submissions/:
+    get:
+      operationId: homework_submissions_list
+      description: Every student of the class with what they handed in (and whoever
+        left but had).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this homework.
+        required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - homework
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubmissionRow'
+          description: ''
+  /api/v1/homework/{id}/submit/:
+    post:
+      operationId: homework_submit_create
+      description: Hand in one's work, or tick it as done when it is handed in class.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this homework.
+        required: true
+      tags:
+      - homework
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SubmitRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Homework'
+          description: ''
+    delete:
+      operationId: homework_submit_destroy
+      description: Homework of the courses one sees, soonest first. Whoever runs the
+        course sets it; students do it.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this homework.
+        required: true
+      tags:
+      - homework
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/imports/{kind}/:
     post:
       operationId: imports_create
@@ -4465,6 +5070,397 @@ paths:
               schema:
                 type: object
                 additionalProperties: {}
+          description: ''
+  /api/v1/messages/:
+    get:
+      operationId: messages_list
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      parameters:
+      - in: query
+        name: box
+        schema:
+          type: string
+          enum:
+          - all
+          - archive
+          - deleted
+          - flagged
+          - inbox
+          - sent
+          default: inbox
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: show
+        schema:
+          type: string
+          enum:
+          - files
+          - flagged
+          - unread
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMessageList'
+          description: ''
+    post:
+      operationId: messages_create
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      tags:
+      - messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComposeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ComposeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageDetail'
+          description: ''
+  /api/v1/messages/{id}/:
+    get:
+      operationId: messages_retrieve
+      description: 'The message and its conversation. Reading it here does not mark
+        it as read: `actions/` does.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this message.
+        required: true
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageDetail'
+          description: ''
+    delete:
+      operationId: messages_destroy
+      description: Move it to one's own "Deleted" folder. The other side keeps its
+        copy.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this message.
+        required: true
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/messages/{id}/file/:
+    get:
+      operationId: messages_file_retrieve
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this message.
+        required: true
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/messages/{id}/reply-all/:
+    get:
+      operationId: messages_reply_all_retrieve
+      description: Who "Reply all" would go to.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this message.
+        required: true
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReplyAll'
+          description: ''
+  /api/v1/messages/actions/:
+    post:
+      operationId: messages_actions_create
+      description: 'Sort messages of one''s own mailbox: ids that are not in it are
+        left alone.'
+      tags:
+      - messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MailActionRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MailActionRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MailActionRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/messages/audiences/:
+    get:
+      operationId: messages_audiences_list
+      description: The groups one may write to.
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AudienceOption'
+          description: ''
+  /api/v1/messages/drafts/:
+    get:
+      operationId: messages_drafts_list
+      description: Messages being written. Only their author ever sees them.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDraftList'
+          description: ''
+    post:
+      operationId: messages_drafts_create
+      description: Messages being written. Only their author ever sees them.
+      tags:
+      - messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DraftRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+          description: ''
+  /api/v1/messages/drafts/{id}/:
+    patch:
+      operationId: messages_drafts_partial_update
+      description: Messages being written. Only their author ever sees them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this message draft.
+        required: true
+      tags:
+      - messages
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDraftRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedDraftRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedDraftRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Draft'
+          description: ''
+    delete:
+      operationId: messages_drafts_destroy
+      description: Messages being written. Only their author ever sees them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this message draft.
+        required: true
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/messages/empty-deleted/:
+    post:
+      operationId: messages_empty_deleted_create
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/messages/folders/:
+    get:
+      operationId: messages_folders_retrieve
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderCounts'
+          description: ''
+  /api/v1/messages/people/:
+    get:
+      operationId: messages_people_list
+      description: 'Find someone to write to, by name, or by id (`ids=3,8`: a "write
+        to the teacher" button).'
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Person'
+          description: ''
+  /api/v1/messages/unread-count/:
+    get:
+      operationId: messages_unread_count_retrieve
+      description: 'The internal mailbox. Nobody reads a message they neither sent
+        nor received: not even the Director.'
+      tags:
+      - messages
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadMessages'
+          description: ''
+  /api/v1/my-results/:
+    get:
+      operationId: my_results_retrieve
+      description: 'The signed-in student''s published results: averages term by term,
+        and their mark in each course.'
+      tags:
+      - my-results
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyResults'
           description: ''
   /api/v1/notifications/:
     get:
@@ -6006,6 +7002,135 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/sign-ins/:
+    get:
+      operationId: sign_ins_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Number of results to return per page.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      - in: query
+        name: who
+        schema:
+          type: string
+          enum:
+          - staff
+          - students
+      tags:
+      - sign-ins
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSignInList'
+          description: ''
+  /api/v1/sign-ins/{id}/new-password/:
+    post:
+      operationId: sign_ins_new_password_create
+      description: |-
+        A temporary password made by the system, shown only in this answer. The person is signed out
+        everywhere and chooses their own password at the next sign-in.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this membership.
+        required: true
+      tags:
+      - sign-ins
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewPassword'
+          description: ''
+  /api/v1/sign-ins/class-logins/:
+    post:
+      operationId: sign_ins_class_logins_create
+      description: 'Sign-ins for the students of a class who have none: call again
+        while `remaining` is above zero.'
+      tags:
+      - sign-ins
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassLoginsResult'
+          description: ''
+  /api/v1/sign-ins/classes/:
+    get:
+      operationId: sign_ins_classes_list
+      description: The current year's classes, with how many students still have no
+        sign-in.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - sign-ins
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SignInClass'
+          description: ''
   /api/v1/staff/:
     get:
       operationId: staff_list
@@ -6979,6 +8104,49 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/students/{id}/login/:
+    post:
+      operationId: students_login_create
+      description: Create the student's sign-in, or give them a new temporary password
+        (shown only in this answer).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewLogin'
+          description: ''
+    delete:
+      operationId: students_login_destroy
+      description: |-
+        CRUD for school-owned records: scoped to the current school, audited on every write.
+
+        Subclasses set `queryset`, `serializer_class`, `required_permissions` and `audit_module`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/students/{id}/photo/:
     post:
       operationId: students_photo_create
@@ -7034,6 +8202,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Student'
+          description: ''
+  /api/v1/students/class-logins/:
+    post:
+      operationId: students_class_logins_create
+      description: |-
+        Sign-ins for the students of a class who have none, a few at a time (hashing passwords is slow on
+        purpose): call again while `remaining` is above zero.
+      tags:
+      - students
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ClassLoginsRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassLoginsResult'
           description: ''
   /api/v1/students/export/:
     get:
@@ -7222,6 +8419,65 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/submissions/{id}/file/:
+    get:
+      operationId: submissions_file_retrieve
+      description: 'One student''s work: its file (for them and for whoever runs the
+        course) and the teacher''s comment.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this submission.
+        required: true
+      tags:
+      - submissions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/submissions/{id}/review/:
+    post:
+      operationId: submissions_review_create
+      description: 'One student''s work: its file (for them and for whoever runs the
+        course) and the teacher''s comment.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this submission.
+        required: true
+      tags:
+      - submissions
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FeedbackRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MySubmission'
+          description: ''
   /api/v1/terms/:
     get:
       operationId: terms_list
@@ -7736,16 +8992,48 @@ components:
         * `active` - active
         * `pending` - pending
         * `expired` - expired
-    ActionEnum:
-      enum:
-      - suspend
-      - restore
-      - remove
-      type: string
-      description: |-
-        * `suspend` - suspend
-        * `restore` - restore
-        * `remove` - remove
+    AgendaItem:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        id:
+          type: integer
+        kind:
+          type: string
+        title:
+          type: string
+        date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        time:
+          type: string
+          format: time
+          nullable: true
+        done:
+          type: boolean
+        course:
+          type: integer
+          nullable: true
+        subject_name:
+          type: string
+        class_name:
+          type: string
+      required:
+      - class_name
+      - course
+      - date
+      - done
+      - end_date
+      - id
+      - kind
+      - subject_name
+      - time
+      - title
+      - type
     Announcement:
       type: object
       properties:
@@ -7769,6 +9057,9 @@ components:
           items:
             type: string
           readOnly: true
+        for_students:
+          type: boolean
+          description: Students read it too.
         publish_at:
           type: string
           format: date-time
@@ -7818,6 +9109,9 @@ components:
           type: array
           items:
             type: integer
+        for_students:
+          type: boolean
+          description: Students read it too.
         publish_at:
           type: string
           format: date-time
@@ -7942,6 +9236,67 @@ components:
         * `absent` - Absent
         * `late` - Late
         * `excused` - Excused absence
+    Audience:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/AudienceKindEnum'
+        id:
+          type: integer
+          nullable: true
+        label:
+          type: string
+          readOnly: true
+      required:
+      - kind
+      - label
+    AudienceKindEnum:
+      enum:
+      - everyone
+      - students
+      - teachers
+      - staff
+      - class
+      - my_teachers
+      - office
+      - user
+      type: string
+      description: |-
+        * `everyone` - everyone
+        * `students` - students
+        * `teachers` - teachers
+        * `staff` - staff
+        * `class` - class
+        * `my_teachers` - my_teachers
+        * `office` - office
+        * `user` - user
+    AudienceOption:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/AudienceKindEnum'
+        id:
+          type: integer
+          nullable: true
+        label:
+          type: string
+          readOnly: true
+        count:
+          type: integer
+      required:
+      - count
+      - kind
+      - label
+    AudienceRequest:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/AudienceKindEnum'
+        id:
+          type: integer
+          nullable: true
+      required:
+      - kind
     AuditLog:
       type: object
       properties:
@@ -8092,6 +9447,18 @@ components:
     BlankEnum:
       enum:
       - ''
+    BlockedEnum:
+      enum:
+      - self
+      - platform
+      - director
+      - manager
+      - other_school
+      - suspended
+      type: string
+      description: "* `` - \n* `self` - self\n* `platform` - platform\n* `director`
+        - director\n* `manager` - manager\n* `other_school` - other_school\n* `suspended`
+        - suspended"
     CalendarEvent:
       type: object
       properties:
@@ -8659,6 +10026,26 @@ components:
       - academic_year
       - level
       - name
+    ClassLoginsRequest:
+      type: object
+      properties:
+        class_group:
+          type: integer
+      required:
+      - class_group
+    ClassLoginsResult:
+      type: object
+      properties:
+        logins:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewLogin'
+        remaining:
+          type: integer
+          description: Students of the class still without a sign-in.
+      required:
+      - logins
+      - remaining
     ClassMonth:
       type: object
       properties:
@@ -8794,6 +10181,43 @@ components:
       required:
       - comment
       - enrollment
+    ComposeRequest:
+      type: object
+      properties:
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudienceRequest'
+          maxItems: 150
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/AudienceRequest'
+          maxItems: 150
+        reply_to:
+          type: integer
+          nullable: true
+        forward_of:
+          type: integer
+          nullable: true
+        draft:
+          type: integer
+          nullable: true
+        subject:
+          type: string
+          minLength: 1
+          maxLength: 150
+        body:
+          type: string
+          minLength: 1
+          maxLength: 10000
+        file:
+          type: string
+          format: binary
+          nullable: true
+      required:
+      - body
+      - subject
     CopySetupRequest:
       type: object
       properties:
@@ -8804,6 +10228,250 @@ components:
           default: false
       required:
       - source
+    Course:
+      type: object
+      properties:
+        id:
+          type: integer
+        subject_name:
+          type: string
+        subject_code:
+          type: string
+        class_group:
+          type: integer
+        class_name:
+          type: string
+        level_name:
+          type: string
+        coefficient:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+        weekly_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        teacher_name:
+          type: string
+        teacher_user:
+          type: integer
+          nullable: true
+          description: To write to them; null = no account.
+        students:
+          type: integer
+        homework_this_week:
+          type: integer
+        next_homework:
+          allOf:
+          - $ref: '#/components/schemas/NextHomework'
+          nullable: true
+        next_exam:
+          allOf:
+          - $ref: '#/components/schemas/NextExam'
+          nullable: true
+        unanswered:
+          type: integer
+          description: Open forum questions nobody has replied to.
+        mark:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,3})?$
+          nullable: true
+        mark_term:
+          type: string
+        mark_out_of:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,3})?$
+          nullable: true
+        marks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TermMark'
+        can_manage:
+          type: boolean
+      required:
+      - can_manage
+      - class_group
+      - class_name
+      - coefficient
+      - homework_this_week
+      - id
+      - level_name
+      - mark
+      - mark_out_of
+      - mark_term
+      - marks
+      - next_exam
+      - next_homework
+      - students
+      - subject_code
+      - subject_name
+      - teacher_name
+      - teacher_user
+      - unanswered
+      - weekly_hours
+    CourseAssessment:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        category:
+          type: string
+        date:
+          type: string
+          format: date
+          nullable: true
+        max_score:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+        term:
+          type: integer
+        term_name:
+          type: string
+        published:
+          type: boolean
+        gradebook:
+          type: integer
+          nullable: true
+        score:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          nullable: true
+        excused:
+          type: boolean
+        comment:
+          type: string
+      required:
+      - category
+      - comment
+      - date
+      - excused
+      - gradebook
+      - id
+      - max_score
+      - name
+      - published
+      - score
+      - term
+      - term_name
+    CourseDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+        subject_name:
+          type: string
+        subject_code:
+          type: string
+        class_group:
+          type: integer
+        class_name:
+          type: string
+        level_name:
+          type: string
+        coefficient:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+        weekly_hours:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+          nullable: true
+        teacher_name:
+          type: string
+        teacher_user:
+          type: integer
+          nullable: true
+          description: To write to them; null = no account.
+        students:
+          type: integer
+        homework_this_week:
+          type: integer
+        next_homework:
+          allOf:
+          - $ref: '#/components/schemas/NextHomework'
+          nullable: true
+        next_exam:
+          allOf:
+          - $ref: '#/components/schemas/NextExam'
+          nullable: true
+        unanswered:
+          type: integer
+          description: Open forum questions nobody has replied to.
+        mark:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,3})?$
+          nullable: true
+        mark_term:
+          type: string
+        mark_out_of:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,3})?$
+          nullable: true
+        marks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TermMark'
+        can_manage:
+          type: boolean
+        assessments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseAssessment'
+      required:
+      - assessments
+      - can_manage
+      - class_group
+      - class_name
+      - coefficient
+      - homework_this_week
+      - id
+      - level_name
+      - mark
+      - mark_out_of
+      - mark_term
+      - marks
+      - next_exam
+      - next_homework
+      - students
+      - subject_code
+      - subject_name
+      - teacher_name
+      - teacher_user
+      - unanswered
+      - weekly_hours
+    CourseMarks:
+      type: object
+      properties:
+        id:
+          type: integer
+        subject_name:
+          type: string
+        teacher_name:
+          type: string
+        coefficient:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,1})?$
+        marks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TermMark'
+      required:
+      - coefficient
+      - id
+      - marks
+      - subject_name
+      - teacher_name
     CycleEnum:
       enum:
       - preschool
@@ -8946,6 +10614,16 @@ components:
       - id
       - is_active
       - phone
+    DirectorActionActionEnum:
+      enum:
+      - suspend
+      - restore
+      - remove
+      type: string
+      description: |-
+        * `suspend` - suspend
+        * `restore` - restore
+        * `remove` - remove
     DirectorActionRequest:
       type: object
       properties:
@@ -8953,7 +10631,7 @@ components:
           type: integer
           description: The Director's id, as listed in `directors`.
         action:
-          $ref: '#/components/schemas/ActionEnum'
+          $ref: '#/components/schemas/DirectorActionActionEnum'
       required:
       - action
       - user_id
@@ -9079,6 +10757,92 @@ components:
       - file
       - owner_id
       - owner_type
+    Draft:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        mode:
+          $ref: '#/components/schemas/ModeEnum'
+        origin:
+          type: integer
+          nullable: true
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudience'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudience'
+        subject:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 10000
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - id
+      - updated_at
+    DraftAudience:
+      type: object
+      description: 'As the author picked it. Sending checks it again: a draft gives
+        no right to write to anyone.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/AudienceKindEnum'
+        id:
+          type: integer
+          nullable: true
+        label:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - kind
+    DraftAudienceRequest:
+      type: object
+      description: 'As the author picked it. Sending checks it again: a draft gives
+        no right to write to anyone.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/AudienceKindEnum'
+        id:
+          type: integer
+          nullable: true
+        label:
+          type: string
+          default: ''
+          maxLength: 200
+      required:
+      - kind
+    DraftRequest:
+      type: object
+      properties:
+        mode:
+          $ref: '#/components/schemas/ModeEnum'
+        origin:
+          type: integer
+          nullable: true
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        subject:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 10000
     EnrollExistingRequest:
       type: object
       properties:
@@ -9504,6 +11268,36 @@ components:
       - amount
       - category
       - level
+    FeedbackRequest:
+      type: object
+      properties:
+        feedback:
+          type: string
+          maxLength: 2000
+      required:
+      - feedback
+    FolderCounts:
+      type: object
+      properties:
+        unread:
+          type: integer
+        drafts:
+          type: integer
+      required:
+      - drafts
+      - unread
+    FolderEnum:
+      enum:
+      - inbox
+      - sent
+      - archive
+      - deleted
+      type: string
+      description: |-
+        * `inbox` - inbox
+        * `sent` - sent
+        * `archive` - archive
+        * `deleted` - deleted
     FollowUpRequest:
       type: object
       properties:
@@ -10138,6 +11932,133 @@ components:
       required:
       - id
       - name
+    Homework:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        class_subject:
+          type: integer
+        subject_name:
+          type: string
+          readOnly: true
+        class_name:
+          type: string
+          readOnly: true
+        teacher_name:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          maxLength: 150
+        instructions:
+          type: string
+          maxLength: 5000
+        due_at:
+          type: string
+          format: date-time
+        online:
+          type: boolean
+          description: Handed in here. Otherwise students hand it in class and only
+            tick it as done.
+        attachment_name:
+          type: string
+          readOnly: true
+        can_manage:
+          type: boolean
+          readOnly: true
+        status:
+          nullable: true
+          description: |-
+            For the signed-in student.
+
+            * `todo` - todo
+            * `late` - late
+            * `done` - done
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/HomeworkStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        submission:
+          allOf:
+          - $ref: '#/components/schemas/MySubmission'
+          nullable: true
+          readOnly: true
+        handed_in:
+          type: integer
+          nullable: true
+          readOnly: true
+        reviewed:
+          type: integer
+          nullable: true
+          readOnly: true
+        expected:
+          type: integer
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - attachment_name
+      - can_manage
+      - class_name
+      - class_subject
+      - created_at
+      - due_at
+      - expected
+      - handed_in
+      - id
+      - reviewed
+      - status
+      - subject_name
+      - submission
+      - teacher_name
+      - title
+    HomeworkRequest:
+      type: object
+      properties:
+        class_subject:
+          type: integer
+        title:
+          type: string
+          minLength: 1
+          maxLength: 150
+        instructions:
+          type: string
+          maxLength: 5000
+        due_at:
+          type: string
+          format: date-time
+        online:
+          type: boolean
+          description: Handed in here. Otherwise students hand it in class and only
+            tick it as done.
+        file:
+          type: string
+          format: binary
+          writeOnly: true
+          nullable: true
+        remove_file:
+          type: boolean
+          writeOnly: true
+          default: false
+      required:
+      - class_subject
+      - due_at
+      - title
+    HomeworkStatusEnum:
+      enum:
+      - todo
+      - late
+      - done
+      type: string
+      description: |-
+        * `todo` - todo
+        * `late` - late
+        * `done` - done
     ImportUploadRequest:
       type: object
       properties:
@@ -10726,6 +12647,42 @@ components:
       required:
       - login
       - password
+    MailActionActionEnum:
+      enum:
+      - read
+      - unread
+      - flag
+      - unflag
+      - archive
+      - inbox
+      - delete
+      - restore
+      - purge
+      type: string
+      description: |-
+        * `read` - read
+        * `unread` - unread
+        * `flag` - flag
+        * `unflag` - unflag
+        * `archive` - archive
+        * `inbox` - inbox
+        * `delete` - delete
+        * `restore` - restore
+        * `purge` - purge
+    MailActionRequest:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+          maxItems: 200
+          minItems: 1
+        action:
+          $ref: '#/components/schemas/MailActionActionEnum'
+      required:
+      - action
+      - ids
     ManualInvoiceLineRequest:
       type: object
       properties:
@@ -10912,6 +12869,90 @@ components:
       required:
       - label
       - min
+    Message:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        subject:
+          type: string
+          maxLength: 150
+        excerpt:
+          type: string
+          readOnly: true
+        sender:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          readOnly: true
+        audiences:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+          readOnly: true
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+          readOnly: true
+        is_mine:
+          type: boolean
+          readOnly: true
+        folder:
+          allOf:
+          - $ref: '#/components/schemas/FolderEnum'
+          readOnly: true
+        read:
+          type: boolean
+          readOnly: true
+        flagged:
+          type: boolean
+          readOnly: true
+        recipients_count:
+          type: integer
+          nullable: true
+          readOnly: true
+        read_count:
+          type: integer
+          nullable: true
+          readOnly: true
+        attachment_name:
+          type: string
+          maxLength: 200
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - audiences
+      - cc
+      - created_at
+      - excerpt
+      - flagged
+      - folder
+      - id
+      - is_mine
+      - read
+      - read_count
+      - recipients_count
+      - sender
+      - subject
+    MessageDetail:
+      type: object
+      description: The message, and the conversation it belongs to, oldest first.
+      properties:
+        id:
+          type: integer
+        subject:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ThreadMessage'
+      required:
+      - id
+      - messages
+      - subject
     MissingPolicyEnum:
       enum:
       - exclude
@@ -10920,6 +12961,16 @@ components:
       description: |-
         * `exclude` - Leave missing marks out of the average
         * `zero` - Count missing marks as zero
+    ModeEnum:
+      enum:
+      - new
+      - reply
+      - forward
+      type: string
+      description: |-
+        * `new` - New
+        * `reply` - Reply
+        * `forward` - Forward
     MonthStudent:
       type: object
       properties:
@@ -10950,6 +13001,48 @@ components:
       - present
       - student
       - student_name
+    MyResults:
+      type: object
+      properties:
+        results:
+          allOf:
+          - $ref: '#/components/schemas/StudentResults'
+          nullable: true
+        courses:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourseMarks'
+      required:
+      - courses
+      - results
+    MySubmission:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        text:
+          type: string
+          maxLength: 10000
+        attachment_name:
+          type: string
+          maxLength: 200
+        submitted_at:
+          type: string
+          format: date-time
+        late:
+          type: boolean
+          readOnly: true
+        feedback:
+          type: string
+          maxLength: 2000
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - late
     NewDirectorRequest:
       type: object
       properties:
@@ -10973,6 +13066,37 @@ components:
       - email
       - first_name
       - last_name
+    NewLogin:
+      type: object
+      description: 'Shown once: the temporary password is not stored anywhere readable.'
+      properties:
+        student:
+          type: integer
+        full_name:
+          type: string
+        username:
+          type: string
+        temporary_password:
+          type: string
+      required:
+      - full_name
+      - student
+      - temporary_password
+      - username
+    NewPassword:
+      type: object
+      description: 'Shown once: the temporary password is not stored anywhere readable.'
+      properties:
+        name:
+          type: string
+        login:
+          type: string
+        temporary_password:
+          type: string
+      required:
+      - login
+      - name
+      - temporary_password
     NewStudentRequest:
       type: object
       properties:
@@ -11016,6 +13140,34 @@ components:
       - first_name
       - gender
       - last_name
+    NextExam:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        date:
+          type: string
+          format: date
+      required:
+      - date
+      - id
+      - name
+    NextHomework:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+      required:
+      - due_at
+      - id
+      - title
     Notification:
       type: object
       properties:
@@ -11057,6 +13209,8 @@ components:
       - absence_alert
       - payments_overdue
       - exam_soon
+      - homework
+      - forum
       type: string
       description: |-
         * `announcement` - Announcements
@@ -11067,6 +13221,8 @@ components:
         * `absence_alert` - Students absent too often
         * `payments_overdue` - Payments overdue
         * `exam_soon` - Upcoming exams
+        * `homework` - Homework: new, handed in, commented
+        * `forum` - Forum: questions and answers
     NullEnum:
       enum:
       - null
@@ -11321,6 +13477,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ClassGroup'
+    PaginatedDraftList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Draft'
     PaginatedEnrollmentList:
       type: object
       required:
@@ -11436,6 +13615,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Guardian'
+    PaginatedHomeworkList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Homework'
     PaginatedInvoiceListList:
       type: object
       required:
@@ -11482,6 +13684,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Member'
+    PaginatedMessageList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
     PaginatedNotificationList:
       type: object
       required:
@@ -11597,6 +13822,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Refund'
+    PaginatedSignInList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SignIn'
     PaginatedStaffList:
       type: object
       required:
@@ -11689,6 +13937,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Subject'
+    PaginatedTopicList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Topic'
     PatchedAcademicYearRequest:
       type: object
       properties:
@@ -11727,6 +13998,9 @@ components:
           type: array
           items:
             type: integer
+        for_students:
+          type: boolean
+          description: Students read it too.
         publish_at:
           type: string
           format: date-time
@@ -11859,6 +14133,28 @@ components:
         head:
           type: integer
           nullable: true
+    PatchedDraftRequest:
+      type: object
+      properties:
+        mode:
+          $ref: '#/components/schemas/ModeEnum'
+        origin:
+          type: integer
+          nullable: true
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftAudienceRequest'
+        subject:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 10000
     PatchedEnrollmentRequest:
       type: object
       properties:
@@ -12028,6 +14324,34 @@ components:
         occupation:
           type: string
           maxLength: 100
+    PatchedHomeworkRequest:
+      type: object
+      properties:
+        class_subject:
+          type: integer
+        title:
+          type: string
+          minLength: 1
+          maxLength: 150
+        instructions:
+          type: string
+          maxLength: 5000
+        due_at:
+          type: string
+          format: date-time
+        online:
+          type: boolean
+          description: Handed in here. Otherwise students hand it in class and only
+            tick it as done.
+        file:
+          type: string
+          format: binary
+          writeOnly: true
+          nullable: true
+        remove_file:
+          type: boolean
+          writeOnly: true
+          default: false
     PatchedLevelRequest:
       type: object
       properties:
@@ -12304,6 +14628,25 @@ components:
         end_date:
           type: string
           format: date
+    PatchedTopicRequest:
+      type: object
+      properties:
+        class_subject:
+          type: integer
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+          maxLength: 150
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        pinned:
+          type: boolean
+        closed:
+          type: boolean
+          description: No more replies.
     Payment:
       type: object
       description: A payment with how much of it paid invoices (the queryset is annotated
@@ -12585,6 +14928,23 @@ components:
         * `unpaid` - unpaid
         * `overdue` - overdue
         * `cancelled` - cancelled
+    Person:
+      type: object
+      properties:
+        id:
+          type: integer
+          nullable: true
+        name:
+          type: string
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        detail:
+          type: string
+      required:
+      - detail
+      - id
+      - name
+      - role
     PhotoRequest:
       type: object
       properties:
@@ -13144,6 +15504,52 @@ components:
         * `mother` - Mother
         * `guardian` - Guardian
         * `other` - Other
+    Reply:
+      type: object
+      properties:
+        id:
+          type: integer
+        author:
+          $ref: '#/components/schemas/Person'
+        body:
+          type: string
+        is_answer:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        can_delete:
+          type: boolean
+      required:
+      - author
+      - body
+      - can_delete
+      - created_at
+      - id
+      - is_answer
+    ReplyAll:
+      type: object
+      properties:
+        to:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+      required:
+      - cc
+      - to
+    ReplyInputRequest:
+      type: object
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+      required:
+      - body
     ReportCardJobRequest:
       type: object
       description: 'Report cards for many classes at once: one class, a level or (neither)
@@ -13334,6 +15740,22 @@ components:
       required:
       - id
       - name
+    RoleEnum:
+      enum:
+      - student
+      - teacher
+      - staff
+      - director
+      - platform
+      - former
+      type: string
+      description: |-
+        * `student` - student
+        * `teacher` - teacher
+        * `staff` - staff
+        * `director` - director
+        * `platform` - platform
+        * `former` - former
     RoleRequest:
       type: object
       properties:
@@ -13701,6 +16123,89 @@ components:
       - student
       - student_name
       - student_number
+    SignIn:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        is_student:
+          type: boolean
+        roles:
+          type: array
+          items:
+            type: string
+        class_name:
+          type: string
+          description: A student's class.
+        login:
+          type: string
+          description: 'What the person types to sign in: a username or an email.'
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SignInStatusEnum'
+          description: |-
+            temporary: a temporary password they have not replaced yet; expired: it is no longer valid; unconfirmed: the invitation email was never opened.
+
+            * `active` - active
+            * `temporary` - temporary
+            * `expired` - expired
+            * `unconfirmed` - unconfirmed
+            * `suspended` - suspended
+        last_login:
+          type: string
+          format: date-time
+          nullable: true
+        blocked:
+          description: "Why this person's password cannot be reset here; empty when
+            it can.\n\n* `` - \n* `self` - self\n* `platform` - platform\n* `director`
+            - director\n* `manager` - manager\n* `other_school` - other_school\n*
+            `suspended` - suspended"
+          oneOf:
+          - $ref: '#/components/schemas/BlockedEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+      required:
+      - blocked
+      - class_name
+      - id
+      - is_student
+      - last_login
+      - login
+      - name
+      - roles
+      - status
+    SignInClass:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        students:
+          type: integer
+        missing:
+          type: integer
+          description: Students of the class without a sign-in.
+      required:
+      - id
+      - missing
+      - name
+      - students
+    SignInStatusEnum:
+      enum:
+      - active
+      - temporary
+      - expired
+      - unconfirmed
+      - suspended
+      type: string
+      description: |-
+        * `active` - active
+        * `temporary` - temporary
+        * `expired` - expired
+        * `unconfirmed` - unconfirmed
+        * `suspended` - suspended
     SourceTotal:
       type: object
       properties:
@@ -14067,6 +16572,11 @@ components:
           - $ref: '#/components/schemas/PrimaryGuardian'
           nullable: true
           readOnly: true
+        activity:
+          allOf:
+          - $ref: '#/components/schemas/StudentActivity'
+          nullable: true
+          readOnly: true
         place_of_birth:
           type: string
           maxLength: 100
@@ -14103,7 +16613,13 @@ components:
           items:
             $ref: '#/components/schemas/EnrollmentBrief'
           readOnly: true
+        login:
+          allOf:
+          - $ref: '#/components/schemas/StudentLogin'
+          nullable: true
+          readOnly: true
       required:
+      - activity
       - archived_at
       - created_at
       - current_enrollment
@@ -14113,6 +16629,7 @@ components:
       - guardians
       - id
       - last_name
+      - login
       - photo_url
       - primary_guardian
       - status
@@ -14162,6 +16679,18 @@ components:
       - student
       - student_name
       - student_number
+    StudentActivity:
+      type: object
+      properties:
+        has_login:
+          type: boolean
+        last_login:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - has_login
+      - last_login
     StudentAttendance:
       type: object
       properties:
@@ -14331,7 +16860,13 @@ components:
           - $ref: '#/components/schemas/PrimaryGuardian'
           nullable: true
           readOnly: true
+        activity:
+          allOf:
+          - $ref: '#/components/schemas/StudentActivity'
+          nullable: true
+          readOnly: true
       required:
+      - activity
       - current_enrollment
       - first_name
       - full_name
@@ -14340,6 +16875,25 @@ components:
       - photo_url
       - primary_guardian
       - student_number
+    StudentLogin:
+      type: object
+      description: The student's sign-in, as the school sees it.
+      properties:
+        username:
+          type: string
+        is_active:
+          type: boolean
+        last_login:
+          type: string
+          format: date-time
+          nullable: true
+        must_change_password:
+          type: boolean
+      required:
+      - is_active
+      - last_login
+      - must_change_password
+      - username
     StudentRequest:
       type: object
       properties:
@@ -14498,6 +17052,34 @@ components:
       required:
       - code
       - name
+    SubmissionRow:
+      type: object
+      description: One student of the class, whether or not they handed something
+        in.
+      properties:
+        student:
+          type: integer
+        student_name:
+          type: string
+        submission:
+          allOf:
+          - $ref: '#/components/schemas/MySubmission'
+          nullable: true
+      required:
+      - student
+      - student_name
+      - submission
+    SubmitRequest:
+      type: object
+      properties:
+        text:
+          type: string
+          default: ''
+          maxLength: 10000
+        file:
+          type: string
+          format: binary
+          nullable: true
     TeachingItemRequest:
       type: object
       properties:
@@ -14550,6 +17132,26 @@ components:
       - name
       - order
       - start_date
+    TermMark:
+      type: object
+      properties:
+        term:
+          type: integer
+        term_name:
+          type: string
+        mark:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,3})?$
+          nullable: true
+        rank:
+          type: integer
+          nullable: true
+      required:
+      - mark
+      - rank
+      - term
+      - term_name
     TermRequest:
       type: object
       properties:
@@ -14576,6 +17178,232 @@ components:
       - name
       - order
       - start_date
+    ThreadMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        subject:
+          type: string
+          maxLength: 150
+        excerpt:
+          type: string
+          readOnly: true
+        sender:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          readOnly: true
+        audiences:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+          readOnly: true
+        cc:
+          type: array
+          items:
+            $ref: '#/components/schemas/Audience'
+          readOnly: true
+        is_mine:
+          type: boolean
+          readOnly: true
+        folder:
+          allOf:
+          - $ref: '#/components/schemas/FolderEnum'
+          readOnly: true
+        read:
+          type: boolean
+          readOnly: true
+        flagged:
+          type: boolean
+          readOnly: true
+        recipients_count:
+          type: integer
+          nullable: true
+          readOnly: true
+        read_count:
+          type: integer
+          nullable: true
+          readOnly: true
+        attachment_name:
+          type: string
+          maxLength: 200
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        body:
+          type: string
+          maxLength: 10000
+      required:
+      - audiences
+      - body
+      - cc
+      - created_at
+      - excerpt
+      - flagged
+      - folder
+      - id
+      - is_mine
+      - read
+      - read_count
+      - recipients_count
+      - sender
+      - subject
+    Topic:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        class_subject:
+          type: integer
+          nullable: true
+        subject_name:
+          type: string
+          readOnly: true
+        class_name:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 5000
+        author:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          readOnly: true
+        pinned:
+          type: boolean
+        closed:
+          type: boolean
+          description: No more replies.
+        replies_count:
+          type: integer
+          readOnly: true
+        answered:
+          type: boolean
+          readOnly: true
+        can_moderate:
+          type: boolean
+          readOnly: true
+        is_mine:
+          type: boolean
+          readOnly: true
+        last_activity_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - answered
+      - author
+      - body
+      - can_moderate
+      - class_name
+      - created_at
+      - id
+      - is_mine
+      - last_activity_at
+      - replies_count
+      - subject_name
+      - title
+    TopicDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        class_subject:
+          type: integer
+          nullable: true
+        subject_name:
+          type: string
+          readOnly: true
+        class_name:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          maxLength: 150
+        body:
+          type: string
+          maxLength: 5000
+        author:
+          allOf:
+          - $ref: '#/components/schemas/Person'
+          readOnly: true
+        pinned:
+          type: boolean
+        closed:
+          type: boolean
+          description: No more replies.
+        replies_count:
+          type: integer
+          readOnly: true
+        answered:
+          type: boolean
+          readOnly: true
+        can_moderate:
+          type: boolean
+          readOnly: true
+        is_mine:
+          type: boolean
+          readOnly: true
+        last_activity_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        replies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reply'
+          readOnly: true
+      required:
+      - answered
+      - author
+      - body
+      - can_moderate
+      - class_name
+      - created_at
+      - id
+      - is_mine
+      - last_activity_at
+      - replies
+      - replies_count
+      - subject_name
+      - title
+    TopicRequest:
+      type: object
+      properties:
+        class_subject:
+          type: integer
+          nullable: true
+        title:
+          type: string
+          minLength: 1
+          maxLength: 150
+        body:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        pinned:
+          type: boolean
+        closed:
+          type: boolean
+          description: No more replies.
+      required:
+      - body
+      - title
     Totals:
       type: object
       properties:
@@ -14592,7 +17420,24 @@ components:
       - excused
       - late
       - present
+    TypeEnum:
+      enum:
+      - event
+      - homework
+      - assessment
+      type: string
+      description: |-
+        * `event` - event
+        * `homework` - homework
+        * `assessment` - assessment
     UnreadCount:
+      type: object
+      properties:
+        unread:
+          type: integer
+      required:
+      - unread
+    UnreadMessages:
       type: object
       properties:
         unread:

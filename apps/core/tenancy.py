@@ -14,6 +14,10 @@ class SchoolAccess:
     membership: object | None
     permissions: frozenset[str]
 
+    @property
+    def is_student(self) -> bool:
+        return bool(self.membership is not None and self.membership.is_student)  # type: ignore[attr-defined]
+
 
 def resolve_school_access(request) -> SchoolAccess:
     """Work out which school this request acts on and what the user may do there.
@@ -61,4 +65,5 @@ def resolve_school_access(request) -> SchoolAccess:
     request.school = access.school
     request.membership = access.membership
     request.permission_codes = access.permissions
+    request.is_student = access.is_student
     return access

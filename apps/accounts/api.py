@@ -27,7 +27,7 @@ from apps.core.permissions import HasSchoolPermission
 from . import services
 from .backends import find_user_by_login
 from .models import Membership, Role
-from .permissions_registry import MODULES
+from .permissions_registry import MODULES, STUDENT
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
@@ -323,6 +323,7 @@ class MemberViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
             return Membership.objects.none()
         return (
             Membership.objects.filter(school=self.request.school)
+            .exclude(roles__key=STUDENT)  # managed from their student record
             .select_related("user")
             .prefetch_related("roles")
             .distinct()

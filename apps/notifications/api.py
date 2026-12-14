@@ -23,6 +23,7 @@ class NotificationViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = NotificationSerializer
     permission_classes = [IsAuthenticated, HasSchoolPermission]
     required_permissions: dict[str, list[str]] = {"*": []}
+    student_access = frozenset({"*"})
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):

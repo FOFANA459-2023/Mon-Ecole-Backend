@@ -10,7 +10,10 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import TimeStampedModel
 
-from .permissions_registry import ALL_CODES, DIRECTOR
+from .permissions_registry import ALL_CODES, DIRECTOR, STUDENT, STUDENT_CODES
+
+# Accounts without an email address (students) get a unique placeholder: nothing is ever sent to it.
+PLACEHOLDER_DOMAIN = "student.mon-ecole.invalid"
 
 
 class UserManager(DjangoUserManager):
@@ -49,6 +52,10 @@ class User(AbstractUser):
     @property
     def full_name(self) -> str:
         return self.get_full_name() or self.email
+
+    @property
+    def has_real_email(self) -> bool:
+        return bool(self.email) and not self.email.endswith(f"@{PLACEHOLDER_DOMAIN}")
 
 
 class Role(TimeStampedModel):
@@ -98,7 +105,13 @@ class Membership(TimeStampedModel):
     def __str__(self):
         return f"{self.user} @ {self.school}"
 
+    @property
+    def is_student(self) -> bool:
+        return any(role.key == STUDENT for role in self.roles.all())
+
     def permission_codes(self) -> frozenset[str]:
+        if self.is_student:
+            return STUDENT_CODES
         codes: set[str] = set()
         for role in self.roles.all():
             codes.update(ALL_CODES if role.is_director else role.permissions)

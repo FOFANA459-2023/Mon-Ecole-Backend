@@ -10,6 +10,7 @@ from django.db import transaction
 from django.utils import timezone, translation
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _lazy
 from rest_framework.exceptions import ValidationError
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
@@ -17,7 +18,7 @@ from apps.audit import services as audit
 from apps.core.tasks import send_email_task
 
 from .models import Membership, Role
-from .permissions_registry import ALL_CODES, DIRECTOR, SYSTEM_ROLES
+from .permissions_registry import ALL_CODES, DIRECTOR, STUDENT, SYSTEM_ROLES
 
 User = get_user_model()
 
@@ -160,29 +161,74 @@ def resend_invitation(membership, *, request=None) -> None:
 # --- forgotten passwords: reset by hand, never by email ------------------------------------------
 
 
-@transaction.atomic
-def reset_password(membership: Membership, new_password: str, *, request=None) -> None:
-    """Someone forgot their password: whoever manages them (the Director for their staff, the platform
-    owner for Directors) gives them a temporary one in person. They choose their own at the next sign-in,
-    and are signed out everywhere meanwhile."""
-    user = membership.user
+# Why someone's password cannot be reset by the person asking.
+RESET_REFUSALS = {
+    "self": _lazy("Change your own password from your account page."),
+    "platform": _lazy("Only a platform administrator can change their own password."),
+    "director": _lazy("Only the platform administrator can reset a Director's password."),
+    "manager": _lazy("This person manages the school's users: only the Director can reset their password."),
+    "other_school": _lazy(
+        "This person also works at another school: only the platform administrator can reset their password."
+    ),
+    "suspended": _lazy("This access is suspended. The Director must give it back first."),
+}
+
+
+def reset_refusals(memberships: list[Membership], *, request=None) -> dict[int, str]:
+    """{membership id: reason} for those whose password this person may not reset.
+
+    A new password opens everything its owner can reach, so nobody may reset one that opens more than they
+    could reach themselves: a Director's, that of someone who manages users (unless one does too), or that of
+    someone who also works at another school."""
     acting_user = getattr(request, "user", None)
-    if acting_user is not None and user.pk == acting_user.pk:
-        raise ValidationError({"detail": _("Change your own password from your account page.")})
-    if user.is_superuser:
-        raise ValidationError({"detail": _("Only a platform administrator can change their own password.")})
-    # A Director is managed by the platform owner only, whichever school they lead.
-    if Membership.objects.filter(user=user, roles__key=DIRECTOR).exists() and not _acting_as_owner(request):
-        raise ValidationError(
-            {"detail": _("Only the platform administrator can reset a Director's password.")}
-        )
+    if _acting_as_owner(request):
+        return {
+            m.pk: "self" if acting_user is not None and m.user_id == acting_user.pk else "platform"
+            for m in memberships
+            if m.user.is_superuser
+        }
+    manages_users = "users.manage" in getattr(request, "permission_codes", frozenset())
+    everywhere: dict[int, list[Membership]] = {}
+    for other in Membership.objects.filter(user__in={m.user_id for m in memberships}).prefetch_related(
+        "roles"
+    ):
+        everywhere.setdefault(other.user_id, []).append(other)
+    refusals: dict[int, str] = {}
+    for m in memberships:
+        own = everywhere.get(m.user_id, [])
+        if acting_user is not None and m.user_id == acting_user.pk:
+            refusals[m.pk] = "self"
+        elif m.user.is_superuser:
+            refusals[m.pk] = "platform"
+        elif any(role.key == DIRECTOR for o in own for role in o.roles.all()):
+            refusals[m.pk] = "director"
+        elif any(o.is_active and o.school_id != m.school_id for o in own):
+            refusals[m.pk] = "other_school"
+        elif not manages_users and "users.manage" in m.permission_codes():
+            refusals[m.pk] = "manager"
+        elif not manages_users and not m.is_active:
+            refusals[m.pk] = "suspended"
+    return refusals
+
+
+@transaction.atomic
+def reset_password(
+    membership: Membership, new_password: str, *, validity: timedelta = INVITATION_VALIDITY, request=None
+) -> None:
+    """Someone forgot their password: whoever looks after them (the Director or the IT staff for the people
+    of their school, the platform owner for Directors) gives them a temporary one in person. They choose
+    their own at the next sign-in, and are signed out everywhere meanwhile."""
+    user = membership.user
+    refusal = reset_refusals([membership], request=request).get(membership.pk)
+    if refusal:
+        raise ValidationError({"detail": str(RESET_REFUSALS[refusal])})
     try:
         validate_password(new_password, user)
     except DjangoValidationError as exc:
         raise ValidationError({"new_password": list(exc.messages)}) from None
     user.set_password(new_password)
     user.must_change_password = True
-    user.invitation_expires_at = timezone.now() + INVITATION_VALIDITY
+    user.invitation_expires_at = timezone.now() + validity
     # Handed over in person by someone who knows them: no email confirmation is waited for.
     if user.email_verified_at is None:
         user.email_verified_at = timezone.now()
@@ -196,7 +242,7 @@ def reset_password(membership: Membership, new_password: str, *, request=None) -
         school=membership.school,
         instance=membership,
         module="users",
-        summary=f"Temporary password set for {user.email}",
+        summary=f"Temporary password set for {user.email if user.has_real_email else user.username}",
     )
 
 
@@ -227,6 +273,14 @@ def _check_director_change(membership, *, new_roles=None, deactivating=False, re
             raise ValidationError(_("A school must keep at least one active Director."))
 
 
+def _refuse_student_role(roles) -> None:
+    """Students get their access from their student record (see people.services.give_student_login)."""
+    if any(r.key == STUDENT for r in roles or []):
+        raise ValidationError(
+            {"role_ids": [_("Give students their access from their student record, not from here.")]}
+        )
+
+
 def _roles_summary(roles) -> list[str]:
     return sorted(r.name for r in roles)
 
@@ -244,6 +298,7 @@ def add_member(
     request=None,
 ) -> Membership:
     email = email.strip().lower()
+    _refuse_student_role(roles)
     if any(r.key == DIRECTOR for r in roles) and not _acting_as_owner(request):
         raise ValidationError(
             {"role_ids": [_("Only the platform owner can grant or remove the Director role.")]}
@@ -297,6 +352,7 @@ def update_member(
     acting_user = getattr(request, "user", None)
     if is_active is False and acting_user is not None and membership.user_id == acting_user.pk:
         raise ValidationError({"is_active": _("You cannot remove your own access.")})
+    _refuse_student_role(roles)
     _check_director_change(membership, new_roles=roles, deactivating=is_active is False, request=request)
 
     user = membership.user

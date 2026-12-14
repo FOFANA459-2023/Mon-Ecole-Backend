@@ -22,6 +22,8 @@ class Kind(models.TextChoices):
     ABSENCE_ALERT = "absence_alert", _("Students absent too often")
     PAYMENTS_OVERDUE = "payments_overdue", _("Payments overdue")
     EXAM_SOON = "exam_soon", _("Upcoming exams")
+    HOMEWORK = "homework", _("Homework: new, handed in, commented")
+    FORUM = "forum", _("Forum: questions and answers")
 
 
 class Notification(TimeStampedModel):

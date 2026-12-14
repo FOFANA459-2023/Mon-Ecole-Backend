@@ -34,8 +34,8 @@ class Department(TenantScopedModel):
 
 
 class Announcement(TenantScopedModel):
-    """A message from the school to its staff: everyone, or only some roles. Shown from `publish_at`
-    until `expires_on` (included); pinned ones stay on top."""
+    """A message from the school to its staff (everyone, or only some roles) and, if asked, to students.
+    Shown from `publish_at` until `expires_on` (included); pinned ones stay on top."""
 
     class Priority(models.TextChoices):
         NORMAL = "normal", _("Normal")
@@ -45,8 +45,9 @@ class Announcement(TenantScopedModel):
     body = models.TextField(max_length=5000)
     priority = models.CharField(max_length=10, choices=Priority.choices, default=Priority.NORMAL)
     roles = models.ManyToManyField(
-        "accounts.Role", blank=True, related_name="announcements", help_text="Empty = everyone in the school."
+        "accounts.Role", blank=True, related_name="announcements", help_text="Empty = all the staff."
     )
+    for_students = models.BooleanField(default=False, help_text="Students read it too.")
     publish_at = models.DateTimeField(default=timezone.now)
     expires_on = models.DateField(null=True, blank=True)
     pinned = models.BooleanField(default=False)

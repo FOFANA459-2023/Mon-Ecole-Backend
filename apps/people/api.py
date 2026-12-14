@@ -18,11 +18,14 @@ from apps.enrollments.models import Enrollment
 from . import pdf, services
 from .models import Guardian, StaffMember, Student, StudentGuardian
 from .serializers import (
+    ClassLoginsResultSerializer,
+    ClassLoginsSerializer,
     GrantAccessSerializer,
     GuardianInputSerializer,
     GuardianLinkSerializer,
     GuardianLinkUpdateSerializer,
     GuardianSerializer,
+    NewLoginSerializer,
     PhotoSerializer,
     StaffCreateSerializer,
     StaffSerializer,
@@ -125,7 +128,7 @@ def student_export_rows(students, language: str):
 
 
 class StudentViewSet(TenantModelViewSet):
-    queryset = Student.objects.prefetch_related(ACTIVE_ENROLLMENTS, GUARDIAN_LINKS)  # type: ignore[arg-type]
+    queryset = Student.objects.select_related("user").prefetch_related(ACTIVE_ENROLLMENTS, GUARDIAN_LINKS)
     audit_module = "students"
     filterset_class = StudentFilter
     search_fields = [
@@ -154,6 +157,9 @@ class StudentViewSet(TenantModelViewSet):
         "guardian_link": ["students.update"],
         "card": ["students.view"],
         "export": ["students.export"],
+        "login": ["students.access"],
+        "suspend_login": ["students.access"],
+        "class_logins": ["students.access"],
     }
 
     def get_serializer_class(self):
@@ -198,6 +204,33 @@ class StudentViewSet(TenantModelViewSet):
     @action(detail=True, methods=["post"])
     def restore(self, request, pk=None):
         return self._detail(services.restore_student(self.get_object(), request=request))
+
+    @extend_schema(request=None, responses=NewLoginSerializer)
+    @action(detail=True, methods=["post"])
+    def login(self, request, pk=None):
+        """Create the student's sign-in, or give them a new temporary password (shown only in this answer)."""
+        return Response(
+            NewLoginSerializer(services.new_student_login(self.get_object(), request=request)).data
+        )
+
+    @extend_schema(request=None, responses=StudentSerializer)
+    @login.mapping.delete
+    def suspend_login(self, request, pk=None):
+        student = self.get_object()
+        services.suspend_student_login(student, request=request)
+        return self._detail(student)
+
+    @extend_schema(request=ClassLoginsSerializer, responses=ClassLoginsResultSerializer)
+    @action(detail=False, methods=["post"], url_path="class-logins")
+    def class_logins(self, request):
+        """Sign-ins for the students of a class who have none, a few at a time (hashing passwords is slow on
+        purpose): call again while `remaining` is above zero."""
+        serializer = ClassLoginsSerializer(data=request.data, context=self.get_serializer_context())
+        serializer.is_valid(raise_exception=True)
+        result = services.give_class_logins(
+            self.get_queryset(), serializer.validated_data["class_group"], request=request
+        )
+        return Response(ClassLoginsResultSerializer(result).data)
 
     @extend_schema(request={"multipart/form-data": PhotoSerializer}, responses=StudentSerializer)
     @action(detail=True, methods=["post"])

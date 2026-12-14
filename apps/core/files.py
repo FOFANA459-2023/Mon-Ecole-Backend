@@ -7,6 +7,17 @@ from rest_framework.exceptions import ValidationError
 
 IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp"}
 DOCUMENT_TYPES = IMAGE_TYPES | {"application/pdf"}
+OFFICE_TYPES = {
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/plain",
+}
+# What teachers and students exchange (homework, messages).
+COURSEWORK_TYPES = DOCUMENT_TYPES | OFFICE_TYPES
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 

@@ -68,7 +68,7 @@ SUB = ParagraphStyle("sub", parent=styles["Normal"], fontSize=8.5, textColor=MUT
 CELL = ParagraphStyle("cell", parent=styles["Normal"], fontSize=8.5, leading=11)
 NUM = ParagraphStyle("num", parent=CELL, alignment=2)
 BOLD_NUM = ParagraphStyle("boldnum", parent=NUM, fontName="Helvetica-Bold")
-WARN = ParagraphStyle("warn", parent=TITLE, textColor=HexColor("#B42318"), fontSize=12)
+WARN = ParagraphStyle("warn", parent=TITLE, textColor=HexColor("#E1050C"), fontSize=12)
 
 
 def format_money(value: Decimal, currency: str, language: str) -> str:

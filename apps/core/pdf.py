@@ -7,8 +7,8 @@ from django.http import HttpResponse
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 
-NAVY = HexColor("#1F3A5F")
-TEAL = HexColor("#2E7D6B")
+NAVY = HexColor("#01245A")
+GREEN = HexColor("#07893F")
 LIGHT = HexColor("#EEF3F8")
 MUTED = HexColor("#5A6675")
 

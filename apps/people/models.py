@@ -43,12 +43,25 @@ class Student(Person):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
     archived_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="student_profiles",
+        help_text="Login account, when this student uses Mon École.",
+    )
 
     class Meta:
         ordering = ["last_name", "first_name"]
         verbose_name = "student"
         constraints = [
             models.UniqueConstraint(fields=["school", "student_number"], name="uniq_student_number"),
+            models.UniqueConstraint(
+                fields=["school", "user"],
+                condition=models.Q(user__isnull=False),
+                name="uniq_student_user_per_school",
+            ),
         ]
         indexes = [
             models.Index(fields=["school", "last_name", "first_name"], name="student_school_name_idx"),

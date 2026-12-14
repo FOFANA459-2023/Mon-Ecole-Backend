@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.assessments",
     "apps.attendance",
+    "apps.learning",
+    "apps.messaging",
 ]
 
 MIDDLEWARE = [
@@ -137,6 +139,8 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": env("THROTTLE_LOGIN", default="10/min"),
         "password_reset": env("THROTTLE_PASSWORD_RESET", default="5/hour"),
+        # Forum posts and internal messages, per user.
+        "posting": env("THROTTLE_POSTING", default="60/hour"),
     },
 }
 
@@ -258,6 +262,7 @@ SPECTACULAR_SETTINGS = {
         "AttendanceStatusEnum": "apps.attendance.models.Status",
         "StaffAttendanceStatusEnum": "apps.attendance.models.StaffAttendance.StaffStatus",
         "NotificationKindEnum": "apps.notifications.models.Kind",
+        "AudienceKindEnum": "apps.messaging.services.KINDS",
     },
 }
 
