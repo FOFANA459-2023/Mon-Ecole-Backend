@@ -12,6 +12,8 @@ services:
       AWS_STORAGE_BUCKET_NAME: ci-dast-bucket
       ALLOW_DEMO_SEED: "1"
       JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-15}
-      # Let the scanner exercise the sign-in endpoints instead of being rate-limited (429s look like SQL injection to ZAP).
+      # Let the scanner exercise the sign-in, forum and mail endpoints
+      # instead of being rate-limited (429s look like SQL injection to ZAP).
       THROTTLE_LOGIN: 100000/min
       THROTTLE_PASSWORD_RESET: 100000/min
+      THROTTLE_POSTING: 100000/min
