@@ -7,9 +7,9 @@ from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4, A5
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from apps.core.pdf import LIGHT, MUTED, NAVY, format_date, image_reader
+from apps.core.pdf import LIGHT, MUTED, NAVY, format_date, image_flowable
 
 from .money import minor_places
 from .selectors import student_account
@@ -88,13 +88,13 @@ def colon(language: str) -> str:
 def document_header(
     school, title: str, number_label: str, number: str, date_line: str, width: float, logo_mm: float
 ):
-    logo = image_reader(school.logo)
+    logo = image_flowable(school.logo, logo_mm * mm, logo_mm * mm)
     logo_column = (logo_mm + 4) * mm if logo else 0
     contact = " · ".join(escape(x) for x in [school.address, school.phone, school.email] if x)
     header = Table(
         [
             [
-                Image(logo, logo_mm * mm, logo_mm * mm, kind="proportional") if logo else "",
+                logo or "",
                 [Paragraph(escape(school.name), TITLE), Paragraph(contact, SUB)],
                 [
                     Paragraph(title, TITLE),
