@@ -12,6 +12,10 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 REFRESH_COOKIE_SECURE = True
+# The site (workers.dev) and the API (sslip.io) are different sites. Browsers drop a "Lax" cookie there,
+# which signs everybody out at the first reload. Requests forged by other sites are refused by the Origin
+# check on the refresh and logout endpoints. Once both live under one domain, set it to "Lax".
+REFRESH_COOKIE_SAMESITE = env("REFRESH_COOKIE_SAMESITE", default="None")
 X_FRAME_OPTIONS = "DENY"
 
 # Files live in a private S3-compatible bucket; URLs are short-lived presigned links.

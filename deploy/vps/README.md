@@ -60,4 +60,4 @@ for photos, documents, report cards and backups. Replaces the AWS setup in `infr
 | Django shell | `docker compose exec api python manage.py shell` |
 | Change a setting | edit `app.env`, paste it into the `APP_ENV` secret, redeploy |
 | Roll back | *Actions → Deploy → Run workflow* with an older image tag (`sha-1a2b3c4`) |
-| Own domain | DNS `A` record `api.example.org` → the server IP; set `API_HOST`; redeploy; update `VITE_API_URL`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS` |
+| Own domain | DNS `A` record `api.example.org` → the server IP; set `API_HOST`; redeploy; update `VITE_API_URL`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`. Put the site on the same domain too (`app.example.org`): iPhones (Safari) only keep the session cookie then. `REFRESH_COOKIE_SAMESITE=Lax` can be set afterwards |
