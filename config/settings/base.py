@@ -163,7 +163,8 @@ REFRESH_COOKIE_DOMAIN = env("REFRESH_COOKIE_DOMAIN", default=None)
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:5173"])
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = (*default_headers, "x-school-id", "x-request-id")
-CORS_EXPOSE_HEADERS = ["x-request-id"]
+# The file name of a download travels in Content-Disposition: the site cannot read it unless it is listed.
+CORS_EXPOSE_HEADERS = ["x-request-id", "content-disposition"]
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
 # Header carrying the real client IP (e.g. "HTTP_CF_CONNECTING_IP" behind Cloudflare). Empty = REMOTE_ADDR.

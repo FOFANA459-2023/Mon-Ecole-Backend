@@ -341,6 +341,9 @@ def test_production_settings_are_hardened(monkeypatch):
     assert prod.SECURE_SSL_REDIRECT is True
     assert prod.SECURE_HSTS_SECONDS >= 31536000
     assert prod.SESSION_COOKIE_SECURE and prod.CSRF_COOKIE_SECURE and prod.REFRESH_COOKIE_SECURE
+    # The site (workers.dev) and the API are different sites: with "Lax" browsers drop the cookie and
+    # everybody is signed out at the first reload. "None" is only accepted together with Secure.
+    assert prod.REFRESH_COOKIE_SAMESITE == "None"
     assert prod.X_FRAME_OPTIONS == "DENY"
     assert prod.API_DOCS_ENABLED is False
     storage = prod.STORAGES["default"]["OPTIONS"]

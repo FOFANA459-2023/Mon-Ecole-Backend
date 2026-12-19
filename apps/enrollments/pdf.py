@@ -3,9 +3,9 @@ import io
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from apps.core.pdf import LIGHT, MUTED, NAVY, format_date, image_reader, labels_for
+from apps.core.pdf import LIGHT, MUTED, NAVY, format_date, image_flowable, labels_for
 from apps.documents.models import Document
 
 styles = getSampleStyleSheet()
@@ -78,8 +78,8 @@ def enrollment_form_pdf(enrollment) -> bytes:
     story = []
 
     # Header: logo + school details, and the student's photo on the right.
-    logo = image_reader(school.logo)
-    photo = image_reader(student.photo)
+    logo = image_flowable(school.logo, 18 * mm, 18 * mm)
+    photo = image_flowable(student.photo, 24 * mm, 30 * mm)
     contact = " · ".join(filter(None, [school.address, school.phone, school.email]))
     header_text = [Paragraph(school.name, TITLE), Paragraph(contact, SUB)]
     if school.registration_number:
@@ -87,9 +87,9 @@ def enrollment_form_pdf(enrollment) -> bytes:
     header = Table(
         [
             [
-                Image(logo, 18 * mm, 18 * mm, kind="proportional") if logo else "",
+                logo or "",
                 header_text,
-                Image(photo, 24 * mm, 30 * mm, kind="proportional") if photo else "",
+                photo or "",
             ]
         ],
         colWidths=[22 * mm, width - 50 * mm, 28 * mm],

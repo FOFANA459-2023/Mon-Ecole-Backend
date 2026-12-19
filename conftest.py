@@ -1,9 +1,12 @@
+import io
 from datetime import date
 from decimal import Decimal
 
 import pytest
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 
 from apps.accounts.models import Membership, Role, User
@@ -25,9 +28,19 @@ def _media(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path
 
 
+def picture(width=40, height=40, *, mode="RGBA", kind="PNG") -> bytes:
+    """An image file as a school or a parent would upload it."""
+    buffer = io.BytesIO()
+    Image.radial_gradient("L").resize((width, height)).convert(mode).save(buffer, kind)
+    return buffer.getvalue()
+
+
 @pytest.fixture
-def school(db):
-    return create_school(name="École Alpha", code="alpha")
+def school(db, _media):
+    """With a logo, like a real school: every document a test prints has to cope with it."""
+    school = create_school(name="École Alpha", code="alpha")
+    school.logo.save("logo.png", ContentFile(picture()))
+    return school
 
 
 @pytest.fixture
