@@ -12,6 +12,9 @@ from django.utils.translation import gettext_lazy as _
 from apps.core.files import SchoolUploadPath
 from apps.core.models import TenantScopedModel, TimeStampedModel
 
+# Where one student stands with a homework (worked out, not stored).
+HOMEWORK_STATUSES = ["todo", "late", "done"]
+
 
 class Homework(TenantScopedModel):
     """Work a teacher sets to one class in one subject, for a date."""

@@ -126,7 +126,7 @@ class GuardianLinkSerializer(serializers.ModelSerializer):
     @extend_schema_field(GuardianLoginSerializer(allow_null=True))
     def get_login(self, obj) -> dict | None:
         """Only for those who hand out the sign-ins."""
-        codes = getattr(self.context.get("request"), "permission_codes", frozenset())
+        codes: frozenset[str] = getattr(self.context.get("request"), "permission_codes", frozenset())
         return guardian_login(obj.guardian) if "students.access" in codes else None
 
 

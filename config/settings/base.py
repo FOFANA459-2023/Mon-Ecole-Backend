@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "apps.assessments",
     "apps.attendance",
     "apps.learning",
+    "apps.family",
     "apps.messaging",
 ]
 
@@ -267,6 +268,7 @@ SPECTACULAR_SETTINGS = {
         "StaffAttendanceStatusEnum": "apps.attendance.models.StaffAttendance.StaffStatus",
         "NotificationKindEnum": "apps.notifications.models.Kind",
         "AudienceKindEnum": "apps.messaging.services.KINDS",
+        "HomeworkStatusEnum": "apps.learning.models.HOMEWORK_STATUSES",
     },
 }
 

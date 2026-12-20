@@ -9,6 +9,7 @@ from django.utils import timezone
 from apps.academics.models import ClassSubject
 from apps.administration.models import CalendarEvent
 from apps.assessments.models import Assessment, Grade, Gradebook
+from apps.assessments.reportcards import student_results
 from apps.assessments.selectors import class_results
 from apps.assessments.services import scale_for
 from apps.enrollments.models import Enrollment
@@ -39,6 +40,31 @@ def course_marks(enrollment: Enrollment) -> dict[int, list[dict[str, Any]]]:
                 {"term": term.pk, "term_name": term.name, "mark": mark["mark"], "rank": mark["rank"]}
             )
     return marks
+
+
+def enrollment_results(enrollment: Enrollment | None) -> dict[str, Any]:
+    """A student's published results this year: averages term by term, and their mark in each course."""
+    if enrollment is None:
+        return {"results": None, "courses": []}
+    marks = course_marks(enrollment)
+    courses = (
+        ClassSubject.objects.filter(class_group=enrollment.class_group_id)
+        .select_related("subject", "teacher")
+        .order_by("subject__name")
+    )
+    return {
+        "results": student_results(enrollment),
+        "courses": [
+            {
+                "id": c.pk,
+                "subject_name": c.subject.name,
+                "teacher_name": c.teacher.full_name if c.teacher else "",
+                "coefficient": c.coefficient,
+                "marks": marks.get(c.pk, []),
+            }
+            for c in courses
+        ],
+    }
 
 
 def course_cards(request, courses) -> list[dict[str, Any]]:

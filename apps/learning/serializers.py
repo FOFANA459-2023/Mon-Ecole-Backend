@@ -9,7 +9,7 @@ from apps.core.files import COURSEWORK_TYPES, MAX_DOCUMENT_BYTES, validate_uploa
 from apps.core.serializers import TenantPrimaryKeyRelatedField
 from apps.people.directory import person
 
-from .models import Homework, Submission, Topic
+from .models import HOMEWORK_STATUSES, Homework, Submission, Topic
 from .scoping import can_moderate, can_run_course
 
 
@@ -173,7 +173,7 @@ class HomeworkSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(
         serializers.ChoiceField(
-            choices=["todo", "late", "done"], allow_null=True, help_text="For the signed-in student."
+            choices=HOMEWORK_STATUSES, allow_null=True, help_text="For the signed-in student."
         )
     )
     def get_status(self, obj) -> str | None:

@@ -15,7 +15,8 @@ from apps.accounts.models import User
 from apps.assessments.models import Assessment, Grade, Gradebook, GradeCategory
 from apps.learning.models import Homework, Reply, Submission, Topic
 from apps.messaging.models import Message, MessageRecipient
-from apps.people.services import give_student_login
+from apps.people.models import StudentGuardian
+from apps.people.services import give_guardian_login, give_student_login
 
 FR: dict[str, Any] = {
     "homework": [
@@ -129,6 +130,21 @@ def _marks(school, courses, enrollments, term, data, rnd, today) -> None:
         Gradebook.objects.filter(pk=book.pk).update(
             status=Gradebook.Status.PUBLISHED, published_at=timezone.now()
         )
+
+
+def seed_parent(school, *, student_username: str, username: str, password: str) -> None:
+    """A sign-in for the main parent of the demo student, so someone can open the parent portal."""
+    if User.objects.filter(username=username).exists():
+        return
+    link = StudentGuardian.objects.filter(school=school, student__user__username=student_username).first()
+    if link is None:
+        return
+    give_guardian_login(link.guardian)
+    user = link.guardian.user
+    user.username = username
+    user.set_password(password)
+    user.must_change_password = False
+    user.save()
 
 
 def seed_learning(school, out, *, account: tuple[str, str] | None = None) -> None:

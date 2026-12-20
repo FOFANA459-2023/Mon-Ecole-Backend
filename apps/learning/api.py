@@ -17,7 +17,6 @@ from rest_framework.views import APIView
 
 from apps.academics.models import ClassSubject
 from apps.academics.services import current_year
-from apps.assessments.reportcards import student_results
 from apps.core.permissions import HasSchoolPermission
 from apps.core.viewsets import TenantModelViewSet
 from apps.enrollments.models import Enrollment
@@ -457,19 +456,4 @@ class MyResultsView(APIView):
 
     @extend_schema(responses=MyResultsSerializer)
     def get(self, request):
-        enrollment = current_enrollment(request)
-        if enrollment is None:
-            return Response(MyResultsSerializer({"results": None, "courses": []}).data)
-        marks = selectors.course_marks(enrollment)
-        courses = visible_courses(request).select_related("subject", "teacher").order_by("subject__name")
-        rows = [
-            {
-                "id": c.pk,
-                "subject_name": c.subject.name,
-                "teacher_name": c.teacher.full_name if c.teacher else "",
-                "coefficient": c.coefficient,
-                "marks": marks.get(c.pk, []),
-            }
-            for c in courses
-        ]
-        return Response(MyResultsSerializer({"results": student_results(enrollment), "courses": rows}).data)
+        return Response(MyResultsSerializer(selectors.enrollment_results(current_enrollment(request))).data)

@@ -64,6 +64,15 @@ ANY_MEMBER = {
     ("get", "api/v1/jobs/1/download/"),
 }
 
+# Any member may ask for their children; someone who is nobody's parent gets an empty list or "not found".
+MY_CHILDREN = {
+    ("get", "api/v1/children/"),
+    ("get", "api/v1/children/1/attendance/"),
+    ("get", "api/v1/children/1/results/"),
+    ("get", "api/v1/children/1/homework/"),
+    ("get", "api/v1/children/1/card/"),
+}
+
 # What a signed-in student may call; everything else is refused, whatever the Student role says. Each of these
 # shows them their own school life only (tested in apps.learning and apps.messaging).
 STUDENT_MAY = {
@@ -79,6 +88,18 @@ STUDENT_MAY = {
     ("get", "api/v1/submissions/1/file/"),
     ("get", "api/v1/agenda/"),
     ("get", "api/v1/my-results/"),
+    ("get", "api/v1/my-card/"),
+    ("get", "api/v1/my-card/pdf/"),
+}
+# The same for someone who is only a parent: their own children, the news and their notifications, to read.
+PARENT_MAY = {
+    ("get", "api/v1/announcements/"),
+    ("get", "api/v1/announcements/1/"),
+    ("get", "api/v1/children/"),
+    ("get", "api/v1/children/1/attendance/"),
+    ("get", "api/v1/children/1/results/"),
+    ("get", "api/v1/children/1/homework/"),
+    ("get", "api/v1/children/1/card/"),
 }
 STUDENT_MAY_UNDER = ("api/v1/forum/", "api/v1/messages/", "api/v1/notifications/")
 
@@ -150,10 +171,11 @@ def test_every_endpoint_requires_authentication(method, path):
     ("method", "path"), [e for e in ENDPOINTS if e[1] not in PUBLIC_ROUTES | PERSONAL_ROUTES]
 )
 def test_member_without_roles_is_refused(method, path, school, make_member, client_for):
-    user = make_member(school, "parent")  # built-in role with no permissions
+    user = make_member(school, "teacher")
+    user.memberships.get(school=school).roles.clear()
     response = _call(client_for(user, school), method, path)
     assert response.status_code < 500, f"{method.upper()} /{path} crashed"
-    if (method, path) not in ANY_MEMBER:
+    if (method, path) not in ANY_MEMBER | MY_CHILDREN:
         assert response.status_code in {403, 405}, f"{method.upper()} /{path} answered {response.status_code}"
 
 
@@ -191,6 +213,24 @@ def test_students_are_refused_everywhere_else(method, path, school, make_student
     give_student_login(student)
     response = _call(client_for(student.user, school), method, path)
     assert response.status_code in {403, 405}, f"{method.upper()} /{path} answered {response.status_code}"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("method", "path"), [e for e in ENDPOINTS if e[1] not in PUBLIC_ROUTES | PERSONAL_ROUTES]
+)
+def test_parents_are_refused_everywhere_else(method, path, school, make_member, client_for):
+    from apps.accounts.models import Role
+    from apps.accounts.permissions_registry import ALL_CODES
+
+    # Even if someone widened the Parent role by mistake.
+    Role.objects.filter(school=school, key="parent").update(permissions=sorted(ALL_CODES))
+    response = _call(client_for(make_member(school, "parent"), school), method, path)
+    if (method, path) in PARENT_MAY or path.startswith("api/v1/notifications/"):
+        # Nothing exists here: an empty list or "not found", never a refusal.
+        assert response.status_code not in {401, 403}, f"{method.upper()} /{path} refused a parent"
+    else:
+        assert response.status_code in {403, 405}, f"{method.upper()} /{path} answered {response.status_code}"
 
 
 @pytest.mark.django_db
