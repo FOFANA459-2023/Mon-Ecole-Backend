@@ -236,9 +236,13 @@ def test_the_sign_in_desk_lists_parents_apart(school, make_parent, make_member, 
     assert "fatou.diallo" not in str(director.get("/api/v1/users/").data)
 
 
-def test_the_account_follows_the_name_on_the_record(school, office, make_parent):
+def test_the_account_follows_the_name_on_the_record(school, office, make_parent, client_for):
     link = make_parent()
     office.post(url(link))
     path = f"/api/v1/students/{link.student_id}/guardians/{link.pk}/"
     office.patch(path, {"last_name": "Camara"}, format="json")
-    assert Guardian.objects.get(pk=link.guardian_id).user.last_name == "Camara"
+    user = Guardian.objects.get(pk=link.guardian_id).user
+    assert user.last_name == "Camara"
+    # The school's record decides, not the parent.
+    me = client_for(user, school).patch("/api/v1/me/", {"last_name": "Autre", "phone": "621"}, format="json")
+    assert (me.data["last_name"], me.data["phone"]) == ("Camara", "621")

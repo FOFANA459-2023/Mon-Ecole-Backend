@@ -142,7 +142,9 @@ def test_homework_and_whether_it_is_done(school, family):
         "À faire": "todo",
     }
     assert "orthographe" not in answer.content.decode()
-    assert family.api.get(URL).data[0]["homework_due"] == 1
+    awa, mimi = family.api.get(URL).data
+    assert (awa["homework_due"], awa["homework_late"]) == (1, 1)
+    assert (mimi["homework_due"], mimi["homework_late"]) == (2, 0)
     # Without a sign-in of her own, Mimi cannot say what she has done.
     assert {h["status"] for h in family.api.get(f"{URL}{family.mimi.pk}/homework/").data} == {None}
 

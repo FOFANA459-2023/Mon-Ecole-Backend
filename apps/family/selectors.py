@@ -120,12 +120,13 @@ def child_cards(request) -> list[dict[str, Any]]:
             "student", "relationship"
         )
     )
-    soon = timezone.now() + HOMEWORK_SOON
+    now = timezone.now()
+    soon = now + HOMEWORK_SOON
     rows = []
     for student in my_children(request).order_by("first_name", "last_name", "pk"):
         enrollment = enrollment_of(student)
         totals = attendance(student) or {}
-        due = [h for h in homework(student, enrollment) if h["status"] != "done" and h["due_at"] <= soon]
+        work = [h for h in homework(student, enrollment) if h["status"] != "done"]
         rows.append(
             {
                 "id": student.pk,
@@ -136,7 +137,8 @@ def child_cards(request) -> list[dict[str, Any]]:
                 "absent": totals.get("absent", 0),
                 "late": totals.get("late", 0),
                 "excused": totals.get("excused", 0),
-                "homework_due": sum(1 for h in due if h["due_at"] >= timezone.now()),
+                "homework_due": sum(1 for h in work if now <= h["due_at"] <= soon),
+                "homework_late": sum(1 for h in work if h["status"] == "late"),
                 "latest": latest_average(enrollment),
                 "card": card(student, enrollment),
             }

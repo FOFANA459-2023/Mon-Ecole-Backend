@@ -37,6 +37,7 @@ class ChildSerializer(serializers.Serializer):
     late = serializers.IntegerField()
     excused = serializers.IntegerField()
     homework_due = serializers.IntegerField(help_text="Due within a week and not done yet.")
+    homework_late = serializers.IntegerField(help_text="Not done, and due in the last two weeks.")
     latest = LatestAverageSerializer(allow_null=True)
     card = StudentCardSerializer()
 
@@ -51,8 +52,8 @@ class ChildEventSerializer(serializers.Serializer):
 
 
 class ChildAttendanceSerializer(TotalsSerializer):
-    days = serializers.IntegerField(default=0)
-    events = ChildEventSerializer(many=True, default=list)
+    days = serializers.IntegerField()
+    events = ChildEventSerializer(many=True)
 
 
 class ChildHomeworkSerializer(serializers.Serializer):

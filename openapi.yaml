@@ -10183,6 +10183,9 @@ components:
         homework_due:
           type: integer
           description: Due within a week and not done yet.
+        homework_late:
+          type: integer
+          description: Not done, and due in the last two weeks.
         latest:
           allOf:
           - $ref: '#/components/schemas/LatestAverage'
@@ -10196,6 +10199,7 @@ components:
       - first_name
       - full_name
       - homework_due
+      - homework_late
       - id
       - late
       - latest
@@ -10214,13 +10218,14 @@ components:
           type: integer
         days:
           type: integer
-          default: 0
         events:
           type: array
           items:
             $ref: '#/components/schemas/ChildEvent'
       required:
       - absent
+      - days
+      - events
       - excused
       - late
       - present
