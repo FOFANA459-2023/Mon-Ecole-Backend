@@ -1,6 +1,6 @@
-"""Roughly where an address is: the city and country, looked up in a file on this server (DB-IP City Lite, put in
-the image by scripts/fetch_geoip.py). Nobody's address is sent anywhere. Mobile networks often answer with the
-operator's city, so this is a hint, never a proof. Without the file there is simply no place.
+"""Roughly where an address is: the city and country, looked up in a file on this server (DB-IP City Lite, put
+in the image by scripts/fetch_geoip.py). Nobody's address is sent anywhere. Mobile networks often answer with
+the operator's city, so this is a hint, never a proof. Without the file there is simply no place.
 """
 
 import ipaddress

@@ -7,6 +7,7 @@ from apps.administration.models import Department
 from apps.core.serializers import TenantPrimaryKeyRelatedField
 
 from .models import Guardian, StaffMember, Student, StudentGuardian
+from .services import guardian_login
 
 
 def file_url(file, request) -> str | None:
@@ -87,12 +88,46 @@ class GuardianSerializer(serializers.ModelSerializer):
         ]
 
 
+class StudentLoginSerializer(serializers.Serializer):
+    """The student's sign-in, as the school sees it."""
+
+    username = serializers.CharField()
+    is_active = serializers.BooleanField()
+    last_login = serializers.DateTimeField(allow_null=True)
+    must_change_password = serializers.BooleanField()
+
+
+class GuardianLoginSerializer(StudentLoginSerializer):
+    """The parent's sign-in, as the school sees it."""
+
+    staff_account = serializers.BooleanField(help_text="They work here and use their staff account.")
+
+
+class NewGuardianLoginSerializer(serializers.Serializer):
+    """Shown once: the temporary password is not stored anywhere readable."""
+
+    guardian = serializers.IntegerField()
+    full_name = serializers.CharField()
+    username = serializers.CharField()
+    temporary_password = serializers.CharField(allow_blank=True)
+    existing_account = serializers.BooleanField(
+        help_text="They work here: they keep their own account and password, and none is given."
+    )
+
+
 class GuardianLinkSerializer(serializers.ModelSerializer):
     guardian = GuardianSerializer(read_only=True)
+    login = serializers.SerializerMethodField()
 
     class Meta:
         model = StudentGuardian
-        fields = ["id", "guardian", "relationship", "is_primary", "is_financial_contact"]
+        fields = ["id", "guardian", "relationship", "is_primary", "is_financial_contact", "login"]
+
+    @extend_schema_field(GuardianLoginSerializer(allow_null=True))
+    def get_login(self, obj) -> dict | None:
+        """Only for those who hand out the sign-ins."""
+        codes = getattr(self.context.get("request"), "permission_codes", frozenset())
+        return guardian_login(obj.guardian) if "students.access" in codes else None
 
 
 class GuardianInputSerializer(serializers.Serializer):
@@ -218,15 +253,6 @@ class StudentListSerializer(serializers.ModelSerializer):
             "phone": link.guardian.phone,
             "relationship": link.relationship,
         }
-
-
-class StudentLoginSerializer(serializers.Serializer):
-    """The student's sign-in, as the school sees it."""
-
-    username = serializers.CharField()
-    is_active = serializers.BooleanField()
-    last_login = serializers.DateTimeField(allow_null=True)
-    must_change_password = serializers.BooleanField()
 
 
 class NewLoginSerializer(serializers.Serializer):

@@ -145,7 +145,7 @@ def restore_student(student: Student, *, request=None) -> Student:
 # --- students' sign-in ------------------------------------------------------------------------
 
 # Logins are printed and handed out in class: they stay valid longer than a staff invitation.
-STUDENT_LOGIN_VALIDITY = timedelta(days=30)
+FAMILY_LOGIN_VALIDITY = timedelta(days=30)
 LOGINS_PER_CALL = 10
 
 
@@ -160,13 +160,13 @@ def _set_student_login_active(student: Student, active: bool) -> None:
         revoke_refresh_tokens(student.user)
 
 
-def student_username(student: Student) -> str:
+def free_username(first_name: str, last_name: str, otherwise: str) -> str:
     """Something a child can type: "awa.diallo", then "awa.diallo2" for the next one."""
     from apps.accounts.models import PLACEHOLDER_DOMAIN, User
 
-    first = slugify(student.first_name.split()[0] if student.first_name.split() else "").replace("-", "")
-    last = slugify(student.last_name).replace("-", "")
-    base = ".".join(filter(None, [first, last]))[:60] or f"eleve{student.pk}"
+    first = slugify(first_name.split()[0] if first_name.split() else "").replace("-", "")
+    last = slugify(last_name).replace("-", "")
+    base = ".".join(filter(None, [first, last]))[:60] or otherwise
     # An account keeps its first address when its username is changed, so both can be in the way.
     users = User.objects.all()
     taken = {
@@ -187,12 +187,28 @@ def student_username(student: Student) -> str:
     return candidate
 
 
+def _new_account(person: Student | Guardian, username: str):
+    """An account without an email address: the school hands over the username and a temporary password."""
+    from apps.accounts.models import PLACEHOLDER_DOMAIN, User
+
+    user = User(
+        username=username,
+        email=f"{username}@{PLACEHOLDER_DOMAIN}",
+        first_name=person.first_name,
+        last_name=person.last_name,
+        language=person.school.default_language,
+    )
+    user.set_unusable_password()
+    user.save()
+    return user
+
+
 @transaction.atomic
 def give_student_login(student: Student, *, request=None) -> tuple[str, str]:
     """Create the student's account, or give a new temporary password to the one they have (a suspended one
     works again). No email is needed: the school hands over the username and the password, shown only once.
     The student chooses their own password at the first sign-in."""
-    from apps.accounts.models import PLACEHOLDER_DOMAIN, Membership, Role, User
+    from apps.accounts.models import Membership, Role
     from apps.accounts.permissions_registry import STUDENT
     from apps.accounts.services import generate_temporary_password, reset_password
 
@@ -200,16 +216,8 @@ def give_student_login(student: Student, *, request=None) -> tuple[str, str]:
         raise ValidationError(_("This student is archived. Restore them first."))
     user = student.user
     if user is None:
-        username = student_username(student)
-        user = User(
-            username=username,
-            email=f"{username}@{PLACEHOLDER_DOMAIN}",
-            first_name=student.first_name,
-            last_name=student.last_name,
-            language=student.school.default_language,
-        )
-        user.set_unusable_password()
-        user.save()
+        username = free_username(student.first_name, student.last_name, f"eleve{student.pk}")
+        user = _new_account(student, username)
         student.user = user
         student.save(update_fields=["user", "updated_at"])
         audit.record(
@@ -226,7 +234,7 @@ def give_student_login(student: Student, *, request=None) -> tuple[str, str]:
         membership.save(update_fields=["is_active", "updated_at"])
     membership.roles.set(Role.objects.filter(school=student.school, key=STUDENT))
     password = generate_temporary_password()
-    reset_password(membership, password, validity=STUDENT_LOGIN_VALIDITY, request=request)
+    reset_password(membership, password, validity=FAMILY_LOGIN_VALIDITY, request=request)
     return user.username, password
 
 
@@ -351,6 +359,7 @@ def update_guardian_link(
     for field, value in guardian_data.items():
         setattr(guardian, field, value)
     guardian.save()
+    sync_guardian_account(guardian)
     new = {
         **audit.snapshot(link, ["relationship", "is_primary", "is_financial_contact"]),
         **audit.snapshot(guardian, GUARDIAN_FIELDS),
@@ -386,6 +395,164 @@ def unlink_guardian(link: StudentGuardian, *, request=None) -> None:
         if replacement:
             replacement.is_primary = True
             replacement.save(update_fields=["is_primary", "updated_at"])
+    # Their access to this child ended with the link; with no child left, so does their access as a parent.
+    guardian = link.guardian
+    if guardian.user_id and not _children_links(guardian).exists():
+        membership = _parent_membership(guardian)
+        if membership is not None:
+            _stop_parent_access(guardian, membership, request=request)
+
+
+# --- parents' sign-in -------------------------------------------------------------------------
+
+
+def _children_links(guardian: Guardian):
+    """Every child of the person behind this record: the school may have recorded them twice."""
+    return StudentGuardian.objects.filter(school=guardian.school_id, guardian__user=guardian.user_id)
+
+
+def _parent_membership(guardian: Guardian):
+    """The account this parent uses here, if they have access as a parent."""
+    from apps.accounts.models import Membership
+
+    if guardian.user_id is None:
+        return None
+    return Membership.objects.parents().filter(school=guardian.school_id, user=guardian.user_id).first()
+
+
+def _colleague(guardian: Guardian):
+    """The account of a parent who already works here, recognised by their email address."""
+    from apps.accounts.models import Membership
+
+    if not guardian.email:
+        return None
+    membership = (
+        Membership.objects.staff()
+        .filter(
+            school=guardian.school_id,
+            is_active=True,
+            user__is_active=True,
+            user__is_superuser=False,
+            user__email__iexact=guardian.email,
+        )
+        .select_related("user")
+        .first()
+    )
+    return membership.user if membership else None
+
+
+@transaction.atomic
+def give_guardian_login(guardian: Guardian, *, request=None) -> dict[str, Any]:
+    """Let a parent follow their children. Like students: a username and a temporary password handed over by
+    the school and shown only once; asking again gives a new password. Someone who works here keeps their own
+    account and password, which are never touched from here."""
+    from apps.accounts.models import Membership, Role
+    from apps.accounts.permissions_registry import PARENT
+    from apps.accounts.services import generate_temporary_password, reset_password
+
+    school = guardian.school
+    if not guardian.student_links.filter(student__status=Student.Status.ACTIVE).exists():
+        raise ValidationError(_("This parent has no active student here."))
+    user = guardian.user or _colleague(guardian)
+    created = user is None
+    if user is None:
+        username = free_username(guardian.first_name, guardian.last_name, f"parent{guardian.pk}")
+        user = _new_account(guardian, username)
+    membership, _new = Membership.objects.get_or_create(user=user, school=school)
+    if guardian.user_id != user.pk:
+        guardian.user = user
+        guardian.save(update_fields=["user", "updated_at"])
+
+    role = Role.objects.get(school=school, key=PARENT)
+    works_here = membership.roles.exclude(key=PARENT).exists()
+    if works_here:
+        if not membership.is_active:
+            raise ValidationError(
+                _("This person's staff access is suspended. The Director must give it back first.")
+            )
+        if membership.is_parent:
+            raise ValidationError(
+                _("This parent uses their staff account: their password is not changed from here.")
+            )
+        membership.roles.add(role)
+    else:
+        membership.is_active = True
+        membership.save(update_fields=["is_active", "updated_at"])
+        membership.roles.set([role])
+
+    login = user.email if user.has_real_email else user.username
+    if created or works_here:
+        audit.record(
+            "create",
+            request=request,
+            school=school,
+            instance=guardian,
+            module="students",
+            summary=f"Parent sign-in created: {guardian.full_name} ({login})",
+        )
+    password = ""
+    if not works_here:
+        password = generate_temporary_password()
+        reset_password(membership, password, validity=FAMILY_LOGIN_VALIDITY, request=request)
+    return {
+        "guardian": guardian.pk,
+        "full_name": guardian.full_name,
+        "username": login,
+        "temporary_password": password,
+        "existing_account": works_here,
+    }
+
+
+def _stop_parent_access(guardian: Guardian, membership, *, request=None) -> None:
+    from apps.accounts.permissions_registry import PARENT
+    from apps.accounts.services import revoke_refresh_tokens
+
+    if membership.is_parent_only:
+        membership.is_active = False
+        membership.save(update_fields=["is_active", "updated_at"])
+        revoke_refresh_tokens(membership.user)
+    else:  # they work here too: only the parent's side stops
+        membership.roles.remove(*membership.roles.filter(key=PARENT))
+    audit.record(
+        "update",
+        request=request,
+        school=guardian.school,
+        instance=guardian,
+        module="students",
+        summary=f"Parent sign-in suspended: {guardian.full_name}",
+    )
+
+
+@transaction.atomic
+def suspend_guardian_login(guardian: Guardian, *, request=None) -> None:
+    membership = _parent_membership(guardian)
+    if membership is None or not membership.is_active:
+        raise ValidationError(_("This parent has no sign-in."))
+    _stop_parent_access(guardian, membership, request=request)
+
+
+def sync_guardian_account(guardian: Guardian) -> None:
+    """The account carries the name on the record, unless it is the account of someone who works here."""
+    membership = _parent_membership(guardian)
+    if membership is not None and membership.is_parent_only:
+        user = membership.user
+        user.first_name, user.last_name = guardian.first_name, guardian.last_name
+        user.save(update_fields=["first_name", "last_name"])
+
+
+def guardian_login(guardian: Guardian) -> dict[str, Any] | None:
+    """The parent's sign-in, as the school sees it."""
+    membership = _parent_membership(guardian)
+    if membership is None:
+        return None
+    user = membership.user
+    return {
+        "username": user.email if user.has_real_email else user.username,
+        "is_active": membership.is_active,
+        "last_login": user.last_login,
+        "must_change_password": user.must_change_password,
+        "staff_account": not membership.is_parent_only,
+    }
 
 
 # --- staff ------------------------------------------------------------------------------------

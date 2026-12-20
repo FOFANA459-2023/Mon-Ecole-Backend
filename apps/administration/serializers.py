@@ -47,6 +47,7 @@ class AnnouncementSerializer(serializers.ModelSerializer):
             "roles",
             "role_names",
             "for_students",
+            "for_parents",
             "publish_at",
             "expires_on",
             "pinned",

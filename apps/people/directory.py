@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from typing import Any
 
 from apps.accounts.models import Membership, User
-from apps.accounts.permissions_registry import DIRECTOR, STUDENT
+from apps.accounts.permissions_registry import DIRECTOR, PARENT, STUDENT
 from apps.enrollments.models import Enrollment
 
 from .models import StaffMember, Student
@@ -26,7 +26,7 @@ def describe(school, user_ids: Iterable[int | None]) -> dict[int, dict[str, Any]
     }
     memberships = Membership.objects.filter(school=school, user__in=ids).prefetch_related("roles")
     for m in memberships:
-        keys = {role.key for role in m.roles.all()}
+        keys = {role.key for role in m.roles.all()} - {PARENT}
         if STUDENT in keys:
             people[m.user_id]["role"] = "student"
         elif DIRECTOR in keys:

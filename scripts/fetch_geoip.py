@@ -22,16 +22,17 @@ def main(target: Path) -> None:
     this_month = datetime.now(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     # At the start of a month the new file may not be out yet.
     for month in (this_month, (this_month - timedelta(days=1)).replace(day=1)):
-        request = urllib.request.Request(URL.format(month=month), headers={"User-Agent": "mon-ecole-build"})
+        address = URL.format(month=month)
+        request = urllib.request.Request(address, headers={"User-Agent": "mon-ecole-build"})  # noqa: S310
         try:
             with (
-                urllib.request.urlopen(request, timeout=120) as answer,  # noqa: S310 (fixed https address)
+                urllib.request.urlopen(request, timeout=120) as answer,  # noqa: S310
                 gzip.open(answer) as source,
                 partial.open("wb") as out,
             ):
                 shutil.copyfileobj(source, out)
         except (OSError, EOFError) as error:
-            print(f"{request.full_url}: {error}", file=sys.stderr)
+            print(f"{address}: {error}", file=sys.stderr)
             partial.unlink(missing_ok=True)
             continue
         partial.replace(target)

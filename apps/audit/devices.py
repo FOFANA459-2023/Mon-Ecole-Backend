@@ -1,7 +1,7 @@
 """Which device did it: the model, the system and the browser, from what the browser says about itself.
 
-A website never learns the personal name of a device ("Fatou's phone"). Recent browsers also leave the model out
-of the User-Agent: the site asks for it and sends it along in the X-Device header. iPhones never give theirs.
+A website never learns the personal name of a device ("Fatou's phone"). Recent browsers also leave the model
+out of the User-Agent: the site asks for it and sends it in the X-Device header. iPhones never give theirs.
 """
 
 import re

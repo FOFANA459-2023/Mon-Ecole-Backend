@@ -9,7 +9,6 @@ from decimal import Decimal
 from django.db.models import Q
 from django.utils import timezone
 
-from apps.accounts.permissions_registry import STUDENT
 from apps.core.pdf import format_date
 from apps.finance.pdf import format_money
 
@@ -153,11 +152,15 @@ def announcement_recipients(announcement) -> list:
         school=announcement.school, is_active=True, user__is_active=True
     ).select_related("user")
     role_ids = list(announcement.roles.values_list("pk", flat=True))
-    students = memberships.filter(roles__key=STUDENT)
-    staff = memberships.exclude(roles__key=STUDENT)
+    staff = memberships.staff()
     if role_ids:
         staff = staff.filter(roles__in=role_ids).distinct()
-    return [m.user for m in staff] + ([m.user for m in students] if announcement.for_students else [])
+    readers = [m.user for m in staff]
+    if announcement.for_students:
+        readers += [m.user for m in memberships.students()]
+    if announcement.for_parents:
+        readers += [m.user for m in memberships.parents()]  # notify() tells each person once
+    return readers
 
 
 def dispatch_announcement(announcement) -> int:

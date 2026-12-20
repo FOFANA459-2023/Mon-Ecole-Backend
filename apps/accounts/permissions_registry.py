@@ -154,6 +154,11 @@ DIRECTOR = "director"
 STUDENT = "student"
 STUDENT_CODES: frozenset[str] = frozenset({"learning.view", "messages.send"})
 
+# Parents sign in to follow their own children, and see nothing else. The role carries no permission, whatever
+# a school ticks on it: they only reach the views that say so (`parent_access` in apps.core.permissions), and
+# their children come from the parents on each student's record. Someone who also works here has both roles.
+PARENT = "parent"
+
 # The school's own technical support. Gives new passwords, and sees no school record, mark or amount.
 IT_STAFF = "it_staff"
 
@@ -223,9 +228,9 @@ SYSTEM_ROLES: dict[str, dict] = {
         "description": "Their own courses, homework, published marks, the forum and the internal mail.",
         "permissions": sorted(STUDENT_CODES),
     },
-    "parent": {
+    PARENT: {
         "name": "Parent / Guardian",
-        "description": "Reserved for the parent portal.",
+        "description": "Their own children only: attendance, published marks, homework and news.",
         "permissions": [],
     },
 }

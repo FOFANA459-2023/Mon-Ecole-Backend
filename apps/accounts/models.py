@@ -10,7 +10,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import TimeStampedModel
 
-from .permissions_registry import ALL_CODES, DIRECTOR, STUDENT, STUDENT_CODES
+from .permissions_registry import ALL_CODES, DIRECTOR, PARENT, STUDENT, STUDENT_CODES
 
 # Accounts without an email address (students) get a unique placeholder: nothing is ever sent to it.
 PLACEHOLDER_DOMAIN = "student.mon-ecole.invalid"
@@ -90,6 +90,24 @@ class Role(TimeStampedModel):
             raise ValidationError({"permissions": f"Unknown permission codes: {', '.join(sorted(unknown))}"})
 
 
+class MembershipQuerySet(models.QuerySet):
+    def students(self):
+        return self.filter(roles__key=STUDENT)
+
+    def parents(self):
+        return self.filter(roles__key=PARENT)
+
+    def parents_only(self):
+        """Parents who do not also work at the school."""
+        jobs = Role.objects.filter(memberships=models.OuterRef("pk")).exclude(key=PARENT)
+        return self.parents().filter(~models.Exists(jobs))
+
+    def staff(self):
+        """Everyone who is there neither as a student nor only as a parent."""
+        parents = Membership.objects.parents_only().values("pk")
+        return self.exclude(roles__key=STUDENT).exclude(pk__in=parents)
+
+
 class Membership(TimeStampedModel):
     """Links a user to a school, with the roles they hold there."""
 
@@ -97,6 +115,8 @@ class Membership(TimeStampedModel):
     school = models.ForeignKey("schools.School", on_delete=models.CASCADE, related_name="memberships")
     roles = models.ManyToManyField(Role, related_name="memberships", blank=True)
     is_active = models.BooleanField(default=True)
+
+    objects = MembershipQuerySet.as_manager()
 
     class Meta:
         ordering = ["user__last_name", "user__first_name"]
@@ -109,10 +129,20 @@ class Membership(TimeStampedModel):
     def is_student(self) -> bool:
         return any(role.key == STUDENT for role in self.roles.all())
 
+    @property
+    def is_parent(self) -> bool:
+        return any(role.key == PARENT for role in self.roles.all())
+
+    @property
+    def is_parent_only(self) -> bool:
+        return {role.key for role in self.roles.all()} == {PARENT}
+
     def permission_codes(self) -> frozenset[str]:
         if self.is_student:
             return STUDENT_CODES
         codes: set[str] = set()
         for role in self.roles.all():
+            if role.key == PARENT:
+                continue
             codes.update(ALL_CODES if role.is_director else role.permissions)
         return frozenset(codes & ALL_CODES)

@@ -17,7 +17,7 @@ from rest_framework.exceptions import ValidationError
 from apps.academics.models import ClassGroup
 from apps.academics.services import current_year
 from apps.accounts.models import Membership, User
-from apps.accounts.permissions_registry import DIRECTOR, STUDENT
+from apps.accounts.permissions_registry import DIRECTOR
 from apps.enrollments.models import Enrollment
 from apps.learning.scoping import current_enrollment
 from apps.people.models import StaffMember
@@ -37,18 +37,17 @@ ACTIONS = ["read", "unread", "flag", "unflag", "archive", "inbox", "delete", "re
 
 
 def _members(school):
-    """Everyone who can sign in to the school and use the mailbox (parents have no portal yet)."""
-    return Membership.objects.filter(school=school, is_active=True, user__is_active=True).exclude(
-        roles__key="parent"
-    )
+    """Everyone who can sign in to the school and use the mailbox: not those who are only parents."""
+    members = Membership.objects.filter(school=school, is_active=True, user__is_active=True)
+    return members.exclude(pk__in=Membership.objects.parents_only().values("pk"))
 
 
 def _staff(school):
-    return _members(school).exclude(roles__key=STUDENT).values("user")
+    return _members(school).staff().values("user")
 
 
 def _students(school):
-    return _members(school).filter(roles__key=STUDENT).values("user")
+    return _members(school).students().values("user")
 
 
 def _teachers(school):

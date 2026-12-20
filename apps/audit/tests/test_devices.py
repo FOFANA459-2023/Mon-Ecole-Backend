@@ -30,8 +30,8 @@ MAC_SAFARI = (
         # Chrome hides the model and always says "Android 10; K" here: better nothing than something wrong.
         (CHROME_ANDROID, "", "Android · Chrome"),
         (
-            "Mozilla/5.0 (Linux; Android 12; Infinix X6816 Build/SP1A) AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/99.0.4844.88 Mobile Safari/537.36",
+            "Mozilla/5.0 (Linux; Android 12; Infinix X6816 Build/SP1A) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/99.0.4844.88 Mobile Safari/537.36",
             "",
             "Infinix X6816 · Android 12 · Chrome",
         ),
