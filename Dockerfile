@@ -1,5 +1,12 @@
 # Production image for the Django API, Celery worker and Celery beat (same image, different command).
 # Built for linux/arm64 (AWS Graviton) in CI; also runs on amd64 for local development.
+
+# The free DB-IP file that gives the audit log an approximate city for an IP address (updated monthly).
+FROM python:3.13-slim AS geoip
+ARG SECURITY_UPDATES=manual
+COPY scripts/fetch_geoip.py /fetch_geoip.py
+RUN echo "Location file: ${SECURITY_UPDATES}" && mkdir -p /geoip && python /fetch_geoip.py /geoip/city.mmdb
+
 FROM python:3.13-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -31,6 +38,9 @@ WORKDIR /app
 COPY requirements.txt .
 # pip is removed afterwards: the app never needs it at runtime and its vendored libraries carry known CVEs.
 RUN pip install -r requirements.txt && python -m pip uninstall -y pip
+
+COPY --from=geoip /geoip /usr/share/geoip
+ENV GEOIP_PATH=/usr/share/geoip/city.mmdb
 
 COPY --chown=app:app . .
 RUN DJANGO_SETTINGS_MODULE=config.settings.base DJANGO_SECRET_KEY=build-only python manage.py collectstatic --noinput

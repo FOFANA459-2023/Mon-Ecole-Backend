@@ -6,7 +6,9 @@ from django.db import models
 
 from apps.core.context import get_request_context
 
+from .devices import describe_device
 from .models import AuditLog
+from .places import locate
 
 SENSITIVE_FIELDS = {"password", "last_login"}
 
@@ -63,6 +65,7 @@ def record(
         entity_id = entity_id if entity_id is not None else instance.pk
         module = module or instance._meta.app_label
     ctx = get_request_context()
+    place = locate(ctx.ip)
     return AuditLog.objects.create(
         school=school,
         user=user,
@@ -75,5 +78,8 @@ def record(
         new_values=new,
         ip=ctx.ip,
         user_agent=ctx.user_agent,
+        device=describe_device(ctx.user_agent, ctx.device_hints),
+        city=place.city,
+        country=place.country,
         request_id=ctx.request_id if ctx.request_id != "-" else "",
     )

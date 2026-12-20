@@ -162,13 +162,16 @@ REFRESH_COOKIE_DOMAIN = env("REFRESH_COOKIE_DOMAIN", default=None)
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:5173"])
 CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOW_HEADERS = (*default_headers, "x-school-id", "x-request-id")
+CORS_ALLOW_HEADERS = (*default_headers, "x-school-id", "x-request-id", "x-device")
 # The file name of a download travels in Content-Disposition: the site cannot read it unless it is listed.
 CORS_EXPOSE_HEADERS = ["x-request-id", "content-disposition"]
 CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 
 # Header carrying the real client IP (e.g. "HTTP_CF_CONNECTING_IP" behind Cloudflare). Empty = REMOTE_ADDR.
 CLIENT_IP_META_KEY = env("CLIENT_IP_META_KEY", default="")
+
+# City of an address for the audit log (see apps.audit.places). In the image; empty = no places shown.
+GEOIP_PATH = env("GEOIP_PATH", default="")
 
 REDIS_URL = env("REDIS_URL", default="")
 if REDIS_URL:
