@@ -13,7 +13,6 @@ from rest_framework.response import Response
 from apps.academics.models import ClassGroup
 from apps.accounts import services as accounts
 from apps.accounts.models import Membership
-from apps.accounts.permissions_registry import STUDENT
 from apps.core.permissions import HasSchoolPermission
 from apps.enrollments.models import Enrollment
 
@@ -87,13 +86,12 @@ class SignInViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             .select_related("user", "school")
             .prefetch_related("roles")
         )
-        students = Membership.objects.filter(school=self.request.school, roles__key=STUDENT).values("id")
         who = self.request.query_params.get("who")
         if who == "students":
-            queryset = queryset.filter(id__in=students)
-        elif who == "staff":
-            queryset = queryset.exclude(id__in=students)
-        return queryset
+            return queryset.students()
+        if who == "parents":
+            return queryset.parents_only()
+        return queryset.staff() if who == "staff" else queryset
 
     def _rows(self, memberships: list[Membership]) -> list[dict[str, Any]]:
         classes = {
@@ -122,7 +120,7 @@ class SignInViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             for m in memberships
         ]
 
-    @extend_schema(parameters=[OpenApiParameter("who", str, enum=["students", "staff"])])
+    @extend_schema(parameters=[OpenApiParameter("who", str, enum=["students", "parents", "staff"])])
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
         page = self.paginate_queryset(queryset)
@@ -135,7 +133,8 @@ class SignInViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         everywhere and chooses their own password at the next sign-in."""
         membership = self.get_object()
         password = accounts.generate_temporary_password()
-        validity = services.STUDENT_LOGIN_VALIDITY if membership.is_student else accounts.INVITATION_VALIDITY
+        family = membership.is_student or membership.is_parent_only
+        validity = services.FAMILY_LOGIN_VALIDITY if family else accounts.INVITATION_VALIDITY
         accounts.reset_password(membership, password, validity=validity, request=request)
         user = membership.user
         return Response(

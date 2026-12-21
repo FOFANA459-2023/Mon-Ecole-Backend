@@ -22,7 +22,16 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated, HasSchoolPermission]
     required_permissions = {"list": ["audit.view"], "retrieve": ["audit.view"]}
     filterset_class = AuditLogFilter
-    search_fields = ["summary", "entity_id", "user__email", "user__first_name", "user__last_name"]
+    search_fields = [
+        "summary",
+        "entity_id",
+        "user__email",
+        "user__first_name",
+        "user__last_name",
+        "device",
+        "city",
+        "ip",
+    ]
     ordering_fields = ["created_at"]
 
     def get_queryset(self):

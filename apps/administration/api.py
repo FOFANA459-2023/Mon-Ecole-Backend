@@ -43,8 +43,13 @@ def visible_announcements(request, queryset):
         return queryset
     if membership.is_student:
         return queryset.filter(for_students=True)
+    if membership.is_parent_only:
+        return queryset.filter(for_parents=True)
     role_ids = [role.pk for role in membership.roles.all()]
-    return queryset.filter(Q(roles__isnull=True) | Q(roles__in=role_ids)).distinct()
+    mine = Q(roles__isnull=True) | Q(roles__in=role_ids)
+    if membership.is_parent:
+        mine |= Q(for_parents=True)
+    return queryset.filter(mine).distinct()
 
 
 @extend_schema_view(
@@ -64,6 +69,7 @@ class AnnouncementViewSet(TenantModelViewSet):
     queryset = Announcement.objects.select_related("created_by").prefetch_related("roles")
     serializer_class = AnnouncementSerializer
     student_access = frozenset({"list", "retrieve"})
+    parent_access = frozenset({"list", "retrieve"})
     audit_module = "administration"
     required_permissions = READ_MANAGE
     search_fields = ["title", "body"]

@@ -18,6 +18,14 @@ class SchoolAccess:
     def is_student(self) -> bool:
         return bool(self.membership is not None and self.membership.is_student)  # type: ignore[attr-defined]
 
+    @property
+    def is_parent(self) -> bool:
+        return bool(self.membership is not None and self.membership.is_parent)  # type: ignore[attr-defined]
+
+    @property
+    def is_parent_only(self) -> bool:
+        return bool(self.membership is not None and self.membership.is_parent_only)  # type: ignore[attr-defined]
+
 
 def resolve_school_access(request) -> SchoolAccess:
     """Work out which school this request acts on and what the user may do there.
@@ -66,4 +74,5 @@ def resolve_school_access(request) -> SchoolAccess:
     request.membership = access.membership
     request.permission_codes = access.permissions
     request.is_student = access.is_student
+    request.is_parent = access.is_parent
     return access

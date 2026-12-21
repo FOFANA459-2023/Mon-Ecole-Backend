@@ -18,7 +18,7 @@ from apps.audit import services as audit
 from apps.core.tasks import send_email_task
 
 from .models import Membership, Role
-from .permissions_registry import ALL_CODES, DIRECTOR, STUDENT, SYSTEM_ROLES
+from .permissions_registry import ALL_CODES, DIRECTOR, PARENT, STUDENT, SYSTEM_ROLES
 
 User = get_user_model()
 
@@ -273,8 +273,12 @@ def _check_director_change(membership, *, new_roles=None, deactivating=False, re
             raise ValidationError(_("A school must keep at least one active Director."))
 
 
-def _refuse_student_role(roles) -> None:
-    """Students get their access from their student record (see people.services.give_student_login)."""
+def _refuse_family_roles(roles) -> None:
+    """Students and parents get their access from the student's record (see apps.people.services)."""
+    if any(r.key == PARENT for r in roles or []):
+        raise ValidationError(
+            {"role_ids": [_("Give parents their access from the student's page, not from here.")]}
+        )
     if any(r.key == STUDENT for r in roles or []):
         raise ValidationError(
             {"role_ids": [_("Give students their access from their student record, not from here.")]}
@@ -298,7 +302,7 @@ def add_member(
     request=None,
 ) -> Membership:
     email = email.strip().lower()
-    _refuse_student_role(roles)
+    _refuse_family_roles(roles)
     if any(r.key == DIRECTOR for r in roles) and not _acting_as_owner(request):
         raise ValidationError(
             {"role_ids": [_("Only the platform owner can grant or remove the Director role.")]}
@@ -352,7 +356,13 @@ def update_member(
     acting_user = getattr(request, "user", None)
     if is_active is False and acting_user is not None and membership.user_id == acting_user.pk:
         raise ValidationError({"is_active": _("You cannot remove your own access.")})
-    _refuse_student_role(roles)
+    if roles is not None and membership.is_parent:
+        # Being a parent has nothing to do with their job: it changes on the student's page only.
+        roles = [r for r in roles if r.key != PARENT]
+        _refuse_family_roles(roles)
+        roles += list(membership.roles.filter(key=PARENT))
+    else:
+        _refuse_family_roles(roles)
     _check_director_change(membership, new_roles=roles, deactivating=is_active is False, request=request)
 
     user = membership.user

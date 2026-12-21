@@ -5,7 +5,18 @@ from .models import AuditLog
 
 @admin.register(AuditLog)
 class AuditLogAdmin(admin.ModelAdmin):
-    list_display = ["created_at", "school", "user", "action", "module", "entity_type", "entity_id", "summary"]
+    list_display = [
+        "created_at",
+        "school",
+        "user",
+        "action",
+        "module",
+        "entity_type",
+        "entity_id",
+        "summary",
+        "device",
+        "city",
+    ]
     list_filter = ["action", "module", "school"]
     search_fields = ["summary", "entity_id", "user__email"]
     date_hierarchy = "created_at"

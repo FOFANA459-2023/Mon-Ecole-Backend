@@ -27,7 +27,7 @@ from apps.core.permissions import HasSchoolPermission
 from . import services
 from .backends import find_user_by_login
 from .models import Membership, Role
-from .permissions_registry import MODULES, STUDENT
+from .permissions_registry import MODULES
 from .serializers import (
     ChangePasswordSerializer,
     LoginSerializer,
@@ -322,8 +322,8 @@ class MemberViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.G
         if getattr(self, "swagger_fake_view", False):
             return Membership.objects.none()
         return (
-            Membership.objects.filter(school=self.request.school)
-            .exclude(roles__key=STUDENT)  # managed from their student record
+            Membership.objects.staff()  # students and parents are managed from the student's record
+            .filter(school=self.request.school)
             .select_related("user")
             .prefetch_related("roles")
             .distinct()

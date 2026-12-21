@@ -44,6 +44,7 @@ class RequestContextMiddleware:
                 request_id=request_id,
                 ip=client_ip(request),
                 user_agent=request.headers.get("User-Agent", "")[:255],
+                device_hints=request.headers.get("X-Device", "")[:300],
             )
         )
         try:

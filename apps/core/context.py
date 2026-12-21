@@ -7,6 +7,7 @@ class RequestContext:
     request_id: str = "-"
     ip: str | None = None
     user_agent: str = ""
+    device_hints: str = ""
 
 
 _EMPTY = RequestContext()

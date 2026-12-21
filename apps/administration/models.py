@@ -34,8 +34,8 @@ class Department(TenantScopedModel):
 
 
 class Announcement(TenantScopedModel):
-    """A message from the school to its staff (everyone, or only some roles) and, if asked, to students.
-    Shown from `publish_at` until `expires_on` (included); pinned ones stay on top."""
+    """A message from the school to its staff (everyone, or only some roles) and, if asked, to students
+    and parents. Shown from `publish_at` until `expires_on` (included); pinned ones stay on top."""
 
     class Priority(models.TextChoices):
         NORMAL = "normal", _("Normal")
@@ -48,6 +48,7 @@ class Announcement(TenantScopedModel):
         "accounts.Role", blank=True, related_name="announcements", help_text="Empty = all the staff."
     )
     for_students = models.BooleanField(default=False, help_text="Students read it too.")
+    for_parents = models.BooleanField(default=False, help_text="Parents who sign in read it too.")
     publish_at = models.DateTimeField(default=timezone.now)
     expires_on = models.DateField(null=True, blank=True)
     pinned = models.BooleanField(default=False)

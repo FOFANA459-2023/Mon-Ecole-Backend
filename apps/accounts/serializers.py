@@ -90,8 +90,10 @@ class MeUpdateSerializer(serializers.ModelSerializer):
         fields = ["first_name", "last_name", "phone", "language"]
 
     def validate(self, attrs):
-        # A student's name is the one on their school record: nobody signs the forum with another name.
-        if self.instance is not None and self.instance.student_profiles.exists():
+        # The name of a student, or of a parent the school gave a username to, is the one on the school's
+        # record: nobody signs the forum, or the audit log, with another name.
+        user = self.instance
+        if user is not None and (not user.has_real_email or user.student_profiles.exists()):
             attrs.pop("first_name", None)
             attrs.pop("last_name", None)
         return attrs

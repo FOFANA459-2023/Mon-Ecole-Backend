@@ -1538,6 +1538,114 @@ paths:
               schema:
                 $ref: '#/components/schemas/CashMovement'
           description: ''
+  /api/v1/children/:
+    get:
+      operationId: children_list
+      description: The children of the signed-in parent.
+      tags:
+      - children
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Child'
+          description: ''
+  /api/v1/children/{id}/attendance/:
+    get:
+      operationId: children_attendance_retrieve
+      description: The children of the signed-in parent.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      tags:
+      - children
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChildAttendance'
+          description: ''
+  /api/v1/children/{id}/card/:
+    get:
+      operationId: children_card_retrieve
+      description: The children of the signed-in parent.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      tags:
+      - children
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/children/{id}/homework/:
+    get:
+      operationId: children_homework_list
+      description: The children of the signed-in parent.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      tags:
+      - children
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ChildHomework'
+          description: ''
+  /api/v1/children/{id}/results/:
+    get:
+      operationId: children_results_retrieve
+      description: Published marks only, as the student sees them.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      tags:
+      - children
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyResults'
+          description: ''
   /api/v1/class-results/:
     get:
       operationId: class_results_retrieve
@@ -5446,6 +5554,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/UnreadMessages'
           description: ''
+  /api/v1/my-card/:
+    get:
+      operationId: my_card_retrieve
+      description: The signed-in student's ID card.
+      tags:
+      - my-card
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentCard'
+          description: ''
+  /api/v1/my-card/pdf/:
+    get:
+      operationId: my_card_pdf_retrieve
+      description: The signed-in student's ID card, to print.
+      tags:
+      - my-card
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
   /api/v1/my-results/:
     get:
       operationId: my_results_retrieve
@@ -7035,6 +7174,7 @@ paths:
         schema:
           type: string
           enum:
+          - parents
           - staff
           - students
       tags:
@@ -8104,6 +8244,62 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/students/{id}/guardians/{link_id}/login/:
+    post:
+      operationId: students_guardians_login_create
+      description: |-
+        Let this parent follow their children, or give them a new temporary password (shown only in this
+        answer). A parent who works at the school keeps their staff account and password.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      - in: path
+        name: link_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewGuardianLogin'
+          description: ''
+    delete:
+      operationId: students_guardians_login_destroy
+      description: |-
+        CRUD for school-owned records: scoped to the current school, audited on every write.
+
+        Subclasses set `queryset`, `serializer_class`, `required_permissions` and `audit_module`.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this student.
+        required: true
+      - in: path
+        name: link_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - students
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/students/{id}/login/:
     post:
       operationId: students_login_create
@@ -9060,6 +9256,9 @@ components:
         for_students:
           type: boolean
           description: Students read it too.
+        for_parents:
+          type: boolean
+          description: Parents who sign in read it too.
         publish_at:
           type: string
           format: date-time
@@ -9112,6 +9311,9 @@ components:
         for_students:
           type: boolean
           description: Students read it too.
+        for_parents:
+          type: boolean
+          description: Parents who sign in read it too.
         publish_at:
           type: string
           format: date-time
@@ -9338,6 +9540,17 @@ components:
         user_agent:
           type: string
           readOnly: true
+        device:
+          type: string
+          readOnly: true
+        city:
+          type: string
+          readOnly: true
+          description: Approximate, from the IP address.
+        country:
+          type: string
+          readOnly: true
+          description: Two-letter country code.
         request_id:
           type: string
           readOnly: true
@@ -9347,7 +9560,10 @@ components:
           readOnly: true
       required:
       - action
+      - city
+      - country
       - created_at
+      - device
       - entity_id
       - entity_type
       - id
@@ -9945,6 +10161,128 @@ components:
           minLength: 1
       required:
       - new_password
+    Child:
+      type: object
+      properties:
+        id:
+          type: integer
+        full_name:
+          type: string
+        first_name:
+          type: string
+        relationship:
+          $ref: '#/components/schemas/RelationshipEnum'
+        level_name:
+          type: string
+        absent:
+          type: integer
+        late:
+          type: integer
+        excused:
+          type: integer
+        homework_due:
+          type: integer
+          description: Due within a week and not done yet.
+        homework_late:
+          type: integer
+          description: Not done, and due in the last two weeks.
+        latest:
+          allOf:
+          - $ref: '#/components/schemas/LatestAverage'
+          nullable: true
+        card:
+          $ref: '#/components/schemas/StudentCard'
+      required:
+      - absent
+      - card
+      - excused
+      - first_name
+      - full_name
+      - homework_due
+      - homework_late
+      - id
+      - late
+      - latest
+      - level_name
+      - relationship
+    ChildAttendance:
+      type: object
+      properties:
+        present:
+          type: integer
+        absent:
+          type: integer
+        late:
+          type: integer
+        excused:
+          type: integer
+        days:
+          type: integer
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChildEvent'
+      required:
+      - absent
+      - days
+      - events
+      - excused
+      - late
+      - present
+    ChildEvent:
+      type: object
+      description: 'No `note`: those are written by the staff for the staff.'
+      properties:
+        date:
+          type: string
+          format: date
+        class_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/AttendanceStatusEnum'
+        minutes_late:
+          type: integer
+          nullable: true
+      required:
+      - class_name
+      - date
+      - minutes_late
+      - status
+    ChildHomework:
+      type: object
+      properties:
+        id:
+          type: integer
+        subject_name:
+          type: string
+        teacher_name:
+          type: string
+        title:
+          type: string
+        instructions:
+          type: string
+        due_at:
+          type: string
+          format: date-time
+        status:
+          nullable: true
+          description: |-
+            Null: the student has no sign-in.
+
+            * `todo` - todo
+            * `late` - late
+            * `done` - done
+          oneOf:
+          - $ref: '#/components/schemas/HomeworkStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - due_at
+      - id
+      - instructions
+      - status
+      - subject_name
+      - teacher_name
+      - title
     ClassGroup:
       type: object
       properties:
@@ -11863,9 +12201,15 @@ components:
         is_financial_contact:
           type: boolean
           description: Receives invoices and payment reminders.
+        login:
+          allOf:
+          - $ref: '#/components/schemas/GuardianLogin'
+          nullable: true
+          readOnly: true
       required:
       - guardian
       - id
+      - login
     GuardianLinkRequest:
       type: object
       properties:
@@ -11877,6 +12221,29 @@ components:
         is_financial_contact:
           type: boolean
           description: Receives invoices and payment reminders.
+    GuardianLogin:
+      type: object
+      description: The parent's sign-in, as the school sees it.
+      properties:
+        username:
+          type: string
+        is_active:
+          type: boolean
+        last_login:
+          type: string
+          format: date-time
+          nullable: true
+        must_change_password:
+          type: boolean
+        staff_account:
+          type: boolean
+          description: They work here and use their staff account.
+      required:
+      - is_active
+      - last_login
+      - must_change_password
+      - staff_account
+      - username
     GuardianRequest:
       type: object
       properties:
@@ -12588,6 +12955,28 @@ components:
       description: |-
         * `fr` - French
         * `en` - English
+    LatestAverage:
+      type: object
+      properties:
+        term_name:
+          type: string
+        average:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,3})?$
+          nullable: true
+        out_of:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,5}(?:\.\d{0,3})?$
+          nullable: true
+        mention:
+          type: string
+      required:
+      - average
+      - mention
+      - out_of
+      - term_name
     Level:
       type: object
       properties:
@@ -13066,6 +13455,28 @@ components:
       - email
       - first_name
       - last_name
+    NewGuardianLogin:
+      type: object
+      description: 'Shown once: the temporary password is not stored anywhere readable.'
+      properties:
+        guardian:
+          type: integer
+        full_name:
+          type: string
+        username:
+          type: string
+        temporary_password:
+          type: string
+        existing_account:
+          type: boolean
+          description: 'They work here: they keep their own account and password,
+            and none is given.'
+      required:
+      - existing_account
+      - full_name
+      - guardian
+      - temporary_password
+      - username
     NewLogin:
       type: object
       description: 'Shown once: the temporary password is not stored anywhere readable.'
@@ -14001,6 +14412,9 @@ components:
         for_students:
           type: boolean
           description: Students read it too.
+        for_parents:
+          type: boolean
+          description: Parents who sign in read it too.
         publish_at:
           type: string
           format: date-time
@@ -16718,6 +17132,32 @@ components:
       - excused
       - late
       - present
+    StudentCard:
+      type: object
+      properties:
+        full_name:
+          type: string
+        student_number:
+          type: string
+        class_name:
+          type: string
+        academic_year_name:
+          type: string
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+        photo_url:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - academic_year_name
+      - class_name
+      - date_of_birth
+      - full_name
+      - photo_url
+      - student_number
     StudentDiscount:
       type: object
       properties:

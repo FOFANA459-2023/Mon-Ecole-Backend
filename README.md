@@ -19,6 +19,7 @@ This repository is the **Django REST API** (plus Celery worker and beat). The we
 | 3 | Finance & cash register: fees, invoices, payments, receipts, expenses, refunds, cash sessions, finance reports | Built |
 | 4 | Academics: teacher-defined grading rules, assessments, marks, review/publish, class results and ranks; daily class registers, staff attendance, attendance reports, high-absenteeism alerts; report cards (term and annual PDF, honours bands, comments), every issued card kept and versioned, a level or the whole school printed in the background; grade, ranking and subject-results reports | Built (layout to match the client's sample report card when it arrives) |
 | 5 | Reports, notifications, dashboard: the full ToR §20 report catalogue (school, finance, academic), the dashboard (KPIs, charts, filters, alerts), in-app notifications and emails (staff preferences, parent emails opt-in), administration (announcements, calendar, departments, official documents), database backups every 4 hours with history and a restore runbook | Built |
+| — | Parent portal (attendance, published marks, homework, ID card, news), device and place in the audit log, ID card on screen | Built |
 | 6–7 | AI, hardening & go-live | Planned |
 
 Hosting today: a free-tier production server on AWS (one EC2 instance, [infra/aws](infra/aws/README.md)) with Supabase Free. The planned ECS Fargate setup comes before go-live; the deploy workflow supports both.
@@ -34,7 +35,8 @@ config/             settings (base / local / test / production), urls, celery
 apps/core/          base models, tenancy, permission checks, errors, numbering, request context, PDFs, exports
 apps/schools/       School (the tenant) + settings
 apps/accounts/      users, roles, memberships, auth API, permission registry
-apps/audit/         append-only audit log
+apps/audit/         append-only audit log, with the device and the approximate place of each action
+apps/family/        parent portal: one's own children, view only; the student's own ID card
 apps/academics/     academic years, terms, levels, classes, subjects, class subjects
 apps/people/        students, guardians, staff
 apps/enrollments/   enrolment, class changes, withdrawals, promotion, enrolment form PDF
@@ -82,7 +84,7 @@ API http://localhost:8000/api/v1/ · API docs http://localhost:8000/api/docs/ ·
 
 Then start the web app from the [Mon-Ecole](https://github.com/FOFANA459-2023/Mon-Ecole) repository; it expects this API on port 8000.
 
-Demo accounts (all `@monecole.test`): `admin` (Super Administrator in both demo schools), `directeur`, `secretariat`, `comptable`, `enseignant`, `teacher`. The demo password is set in `apps/schools/management/commands/seed_demo.py` (override with `DEMO_PASSWORD`).
+Demo accounts (all `@monecole.test`): `admin` (Super Administrator in both demo schools), `directeur`, `secretariat`, `comptable`, `enseignant`, `teacher`. The demo password is set in `apps/schools/management/commands/seed_demo.py` (override with `DEMO_PASSWORD`). Without an email address: `eleve`, `student` (students), `parent`, `parent.en` (parents).
 
 ### Test schools (also on a server)
 
@@ -139,6 +141,8 @@ DATABASE_URL= .venv/Scripts/python manage.py spectacular --lang en --file openap
 - **Every school-owned record has a `school`**; the API picks the school from the `X-School-ID` header and checks the user's membership. Records of another school answer **404**, never 403. See `apps/core/tenancy.py`.
 - **Permissions are codes** (`students.view`, `finance.payment.record`, …) grouped into roles per school. Views declare `required_permissions = {"list": [...], "create": [...]}`; anything undeclared is denied. See `apps/accounts/permissions_registry.py` and `apps/core/permissions.py`.
 - **Writes go through `services.py`** (transaction + audit entry); `api.py` views stay thin.
+- **Students and parents** are refused everywhere unless a view names the action in `student_access` / `parent_access`.
+- **Places in the audit log** come from the DB-IP City Lite file baked into the image (`scripts/fetch_geoip.py`, `GEOIP_PATH`). Its licence (CC BY 4.0) asks for the credit shown on the audit page.
 - **Audit log** is append-only: `apps.audit.services.record(...)` with before/after values.
 - **Errors** always come back as `{code, message, fields}`.
 - **Auth:** 15-minute access token kept in memory by the SPA; 7-day rotating refresh token in an `HttpOnly` cookie; automatic sign-out after the school's idle timeout.

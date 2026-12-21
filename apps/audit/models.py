@@ -20,6 +20,10 @@ class AuditLog(models.Model):
     new_values = models.JSONField(null=True, blank=True)
     ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.CharField(max_length=255, blank=True)
+    # Worked out when the entry is written; entries from before these fields are filled in when read.
+    device = models.CharField(max_length=150, blank=True, help_text="Model, system and browser.")
+    city = models.CharField(max_length=100, blank=True, help_text="Approximate, from the IP address.")
+    country = models.CharField(max_length=2, blank=True, help_text="Two-letter country code.")
     request_id = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

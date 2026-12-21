@@ -20,7 +20,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 
 from apps.accounts.models import Membership, Role
-from apps.accounts.permissions_registry import DIRECTOR, STUDENT
+from apps.accounts.permissions_registry import DIRECTOR
 from apps.accounts.services import (
     add_member,
     invitation_status,
@@ -167,10 +167,10 @@ class PlatformSchoolViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
             .annotate(n=Count("id"))
             .values("n")
         )
-        # Staff only: students who sign in are already in the student count.
+        # Staff only: neither students nor parents.
         members = (
-            Membership.objects.filter(school=OuterRef("pk"), is_active=True)
-            .exclude(roles__key=STUDENT)
+            Membership.objects.staff()
+            .filter(school=OuterRef("pk"), is_active=True)
             .values("school")
             .annotate(n=Count("id", distinct=True))
             .values("n")

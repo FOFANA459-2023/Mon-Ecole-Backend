@@ -25,6 +25,7 @@ from .serializers import (
     GuardianLinkSerializer,
     GuardianLinkUpdateSerializer,
     GuardianSerializer,
+    NewGuardianLoginSerializer,
     NewLoginSerializer,
     PhotoSerializer,
     StaffCreateSerializer,
@@ -160,6 +161,8 @@ class StudentViewSet(TenantModelViewSet):
         "login": ["students.access"],
         "suspend_login": ["students.access"],
         "class_logins": ["students.access"],
+        "guardian_login": ["students.access"],
+        "suspend_guardian_login": ["students.access"],
     }
 
     def get_serializer_class(self):
@@ -250,7 +253,7 @@ class StudentViewSet(TenantModelViewSet):
             .guardian_links.select_related("guardian")
             .prefetch_related("guardian__student_links__student")
         )
-        return Response(GuardianLinkSerializer(links, many=True).data)
+        return Response(GuardianLinkSerializer(links, many=True, context=self.get_serializer_context()).data)
 
     @extend_schema(request=GuardianInputSerializer, responses=GuardianLinkSerializer)
     @guardians.mapping.post
@@ -262,7 +265,7 @@ class StudentViewSet(TenantModelViewSet):
         link = services.link_guardian(
             student, guardian=guardian, guardian_data=guardian_fields, request=request, **link_fields
         )
-        return Response(GuardianLinkSerializer(link).data, status=status.HTTP_201_CREATED)
+        return self._link_detail(link, status.HTTP_201_CREATED)
 
     @extend_schema(request=GuardianLinkUpdateSerializer, responses=GuardianLinkSerializer)
     @action(detail=True, methods=["patch", "delete"], url_path=r"guardians/(?P<link_id>\d+)")
@@ -279,7 +282,30 @@ class StudentViewSet(TenantModelViewSet):
             k: data.pop(k) for k in ("relationship", "is_primary", "is_financial_contact") if k in data
         }
         link = services.update_guardian_link(link, data=link_data, guardian_data=data, request=request)
-        return Response(GuardianLinkSerializer(link).data)
+        return self._link_detail(link)
+
+    def _link_detail(self, link, status_code=status.HTTP_200_OK):
+        data = GuardianLinkSerializer(link, context=self.get_serializer_context()).data
+        return Response(data, status=status_code)
+
+    def _guardian_link(self, link_id) -> StudentGuardian:
+        links = StudentGuardian.objects.select_related("guardian__school", "guardian__user")
+        return get_object_or_404(links, pk=link_id, student=self.get_object())
+
+    @extend_schema(request=None, responses=NewGuardianLoginSerializer)
+    @action(detail=True, methods=["post"], url_path=r"guardians/(?P<link_id>\d+)/login")
+    def guardian_login(self, request, pk=None, link_id=None):
+        """Let this parent follow their children, or give them a new temporary password (shown only in this
+        answer). A parent who works at the school keeps their staff account and password."""
+        answer = services.give_guardian_login(self._guardian_link(link_id).guardian, request=request)
+        return Response(NewGuardianLoginSerializer(answer).data)
+
+    @extend_schema(request=None, responses=GuardianLinkSerializer)
+    @guardian_login.mapping.delete
+    def suspend_guardian_login(self, request, pk=None, link_id=None):
+        link = self._guardian_link(link_id)
+        services.suspend_guardian_login(link.guardian, request=request)
+        return self._link_detail(link)
 
     @extend_schema(responses={(200, "application/pdf"): bytes})
     @action(detail=True, methods=["get"])
@@ -312,6 +338,10 @@ class GuardianViewSet(TenantModelViewSet):
         "retrieve": ["students.view"],
         "*": ["students.update"],
     }
+
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        services.sync_guardian_account(serializer.instance)
 
     def get_queryset(self):
         queryset = super().get_queryset()
