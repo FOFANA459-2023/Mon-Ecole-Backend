@@ -1,0 +1,37 @@
+<!--
+  EmailJS template for Mon École (paste in the template's "Code" view).
+  Settings of the template:  To Email = {{to_email}}   Subject = {{subject}}   From Name = Mon École
+  The server fills {{to_email}}, {{subject}} and {{message}} (plain text; line breaks are kept).
+-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6fa;padding:24px 0;font-family:Segoe UI,Arial,sans-serif;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #e3e8f0;border-radius:8px;overflow:hidden;">
+        <tr>
+          <td style="background:#01245a;padding:18px 24px;color:#ffffff;font-size:20px;font-weight:600;">Mon École</td>
+        </tr>
+        <tr>
+          <td style="font-size:0;line-height:0;height:4px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+              <td style="background:#e1050c;height:4px;width:34%;"></td>
+              <td style="background:#fbc800;height:4px;width:33%;"></td>
+              <td style="background:#07893f;height:4px;width:33%;"></td>
+            </tr></table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px;color:#1f2937;font-size:15px;line-height:1.6;">
+            <p style="margin:0 0 16px;font-size:17px;font-weight:600;color:#01245a;">{{subject}}</p>
+            <div style="white-space:pre-line;">{{message}}</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:16px 24px;border-top:1px solid #e3e8f0;color:#6b7280;font-size:12px;line-height:1.5;">
+            Message automatique de Mon École, merci de ne pas y répondre.<br>
+            Automatic message from Mon École, please do not reply.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
